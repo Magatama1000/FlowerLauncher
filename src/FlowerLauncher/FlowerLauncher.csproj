@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>FlowerLauncher</RootNamespace>
+    <AssemblyName>FlowerLauncher</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+
+    <!-- ポータブル版配布用: 自己完結発行の既定値(後で dotnet publish 時に上書き可) -->
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FlowerLauncher.Core\FlowerLauncher.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- MaterialSkin.2 (MIT License) -->
+    <PackageReference Include="MaterialSkin.2" Version="2.*" />
+  </ItemGroup>
+
+</Project>

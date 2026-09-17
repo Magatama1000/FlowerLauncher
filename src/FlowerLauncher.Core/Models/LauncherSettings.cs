@@ -1,0 +1,49 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace FlowerLauncher.Core.Models;
+
+public enum LaunchMode
+{
+    Windowed,
+    Borderless,
+}
+
+file class LaunchModeJsonConverter : JsonConverter<LaunchMode>
+{
+    public override LaunchMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => reader.GetString()?.ToLowerInvariant() switch
+        {
+            "windowed" => LaunchMode.Windowed,
+            _ => LaunchMode.Borderless,
+        };
+
+    public override void Write(Utf8JsonWriter writer, LaunchMode value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value == LaunchMode.Windowed ? "windowed" : "borderless");
+}
+
+/// <summary>
+/// ランチャー全体で共通の設定(起動モード・ディスプレイ選択)。
+/// タイトルごとではなく全体で1つを保持する。
+/// </summary>
+public class LauncherOptions
+{
+    [JsonPropertyName("mode")]
+    [JsonConverter(typeof(LaunchModeJsonConverter))]
+    public LaunchMode Mode { get; set; } = LaunchMode.Borderless;
+
+    [JsonPropertyName("displayIndex")]
+    public int DisplayIndex { get; set; } = 0;
+}
+
+/// <summary>
+/// 設定ファイル(JSON)全体のルート要素。
+/// </summary>
+public class LauncherSettings
+{
+    [JsonPropertyName("launcherSettings")]
+    public LauncherOptions LauncherSettingsOptions { get; set; } = new();
+
+    [JsonPropertyName("titles")]
+    public List<GameTitle> Titles { get; set; } = new();
+}

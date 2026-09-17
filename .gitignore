@@ -427,3 +427,6 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# 実行時に生成される設定ファイル(開発中のテスト用)
+settings.json

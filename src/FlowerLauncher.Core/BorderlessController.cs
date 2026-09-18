@@ -132,8 +132,28 @@ public sealed class BorderlessController : IDisposable
             // DirectX9世代のゲームは、ウィンドウサイズをプログラム的に変更しても
             // 内部のバックバッファが追従せず、余白がグレーになることがある。
             // 最小化→復元を挟むことで再描画のきっかけを与える(既知の回避策)。
-            User32.ShowWindow(_targetHwnd, Constants.SW_MINIMIZE);
-            User32.ShowWindow(_targetHwnd, Constants.SW_RESTORE);
+            //
+            // ただし、一部のタイトルはフォーカス復帰時にデバイスを再初期化し、
+            // その際デスクトップ解像度いっぱいに自己リサイズしてしまうことがある。
+            // そのため、少し間を置いてから元のサイズを再度強制適用して上書きする。
+            var hwndToRestore = _targetHwnd;
+            var rectToRestore = _originalWindowRect;
+
+            User32.ShowWindow(hwndToRestore, Constants.SW_MINIMIZE);
+            User32.ShowWindow(hwndToRestore, Constants.SW_RESTORE);
+
+            var correctionTimer = new System.Windows.Forms.Timer { Interval = 400 };
+            correctionTimer.Tick += (s, _) =>
+            {
+                correctionTimer.Stop();
+                correctionTimer.Dispose();
+
+                User32.SetWindowPos(hwndToRestore, 0,
+                    rectToRestore.X, rectToRestore.Y,
+                    rectToRestore.Width, rectToRestore.Height,
+                    Constants.SWP_NOZORDER | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED);
+            };
+            correctionTimer.Start();
         }
 
         _isApplied = false;

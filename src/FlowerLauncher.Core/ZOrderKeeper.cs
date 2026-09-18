@@ -109,12 +109,16 @@ public sealed class ZOrderKeeper : IDisposable
         }
         else
         {
-            // ゲームと同じモニター上の別ウィンドウが前面に出された場合は、
-            // それを隠さないようTopMostを解除する(黒背景自体は非表示にしない)
+            // ゲームと同じモニター上に別ウィンドウ(Alt+Tab先、スタートメニュー、
+            // タスクバー等)が前面に出された場合は、それらの操作を妨げないよう
+            // TopMostを解除し、黒背景は非表示にする。
+            //
+            // 注: hWndInsertAfter に 0 を渡すと HWND_TOP (Zオーダー最上位)を意味してしまうため、
+            // 以前はこの分岐で黒背景を誤って最前面に出してしまっていた(修正済み)。
             User32.SetWindowPos(_targetHwnd, Constants.HWND_NOTOPMOST, 0, 0, 0, 0,
                 Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
             User32.SetWindowPos(blackHwnd, 0, 0, 0, 0, 0,
-                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE | Constants.SWP_SHOWWINDOW);
+                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE | Constants.SWP_HIDEWINDOW);
         }
     }
 

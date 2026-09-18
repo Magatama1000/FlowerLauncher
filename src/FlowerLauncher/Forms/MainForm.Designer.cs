@@ -13,6 +13,7 @@ partial class MainForm
     private ComboBox displayComboBox = null!;
     private MaterialButton launchButton = null!;
     private TextBox logTextBox = null!;
+    private Label displayLabel = null!;
 
     protected override void Dispose(bool disposing)
     {
@@ -36,12 +37,20 @@ partial class MainForm
         windowedRadioButton.CheckedChanged += OnModeChanged;
         borderlessRadioButton.CheckedChanged += OnModeChanged;
 
+        displayLabel = new Label
+        {
+            Text = "ボーダーレス時のモニター選択",
+            Location = new Point(180, 118),
+            AutoSize = true,
+        };
+
         displayComboBox = new ComboBox
         {
             Location = new Point(180, 135),
             Width = 250,
             DropDownStyle = ComboBoxStyle.DropDownList,
         };
+        displayComboBox.SelectedIndexChanged += OnDisplaySelectionChanged;
 
         launchButton = new MaterialButton { Text = "起動", Location = new Point(20, 175), Width = 120 };
         launchButton.Click += OnLaunchClick;
@@ -59,6 +68,7 @@ partial class MainForm
         Controls.Add(browseButton);
         Controls.Add(windowedRadioButton);
         Controls.Add(borderlessRadioButton);
+        Controls.Add(displayLabel);
         Controls.Add(displayComboBox);
         Controls.Add(launchButton);
         Controls.Add(logTextBox);

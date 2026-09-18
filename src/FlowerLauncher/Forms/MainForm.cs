@@ -60,18 +60,19 @@ public partial class MainForm : MaterialForm
         }
 
         var mode = borderlessRadioButton.Checked ? LaunchMode.Borderless : LaunchMode.Windowed;
-        DisplayInfo? display = null;
 
-        if (mode == LaunchMode.Borderless)
+        // 起動時のモードに関わらず、選択中のディスプレイは常に取得しておく
+        // (後からウィンドウ→ボーダーレスへ切り替えられるようにするため)
+        var displays = _displayManager.GetDisplays();
+        var selectedIndex = displayComboBox.SelectedIndex;
+        DisplayInfo? display = (selectedIndex >= 0 && selectedIndex < displays.Count)
+            ? displays[selectedIndex]
+            : null;
+
+        if (mode == LaunchMode.Borderless && display is null)
         {
-            var displays = _displayManager.GetDisplays();
-            var selectedIndex = displayComboBox.SelectedIndex;
-            if (selectedIndex < 0 || selectedIndex >= displays.Count)
-            {
-                AppendLog("ディスプレイを選択してください。");
-                return;
-            }
-            display = displays[selectedIndex];
+            AppendLog("ディスプレイを選択してください。");
+            return;
         }
 
         _orchestrator = new LaunchOrchestrator();
@@ -97,10 +98,22 @@ public partial class MainForm : MaterialForm
     private void OnModeChanged(object? sender, EventArgs e)
     {
         var mode = borderlessRadioButton.Checked ? LaunchMode.Borderless : LaunchMode.Windowed;
-        displayComboBox.Enabled = mode == LaunchMode.Borderless;
+
+        // ディスプレイ選択は常に変更可能にする(ボーダーレス時のみ使用されるが、
+        // 事前に選んでおいたり、稼働中に切り替えたりできるようにするため)
 
         // 起動中の場合は即座にモード切替を反映する
         _orchestrator?.SwitchMode(mode);
+    }
+
+    private void OnDisplaySelectionChanged(object? sender, EventArgs e)
+    {
+        var displays = _displayManager.GetDisplays();
+        var selectedIndex = displayComboBox.SelectedIndex;
+        if (selectedIndex >= 0 && selectedIndex < displays.Count)
+        {
+            _orchestrator?.SetDisplay(displays[selectedIndex]);
+        }
     }
 
     private void AppendLog(string message)

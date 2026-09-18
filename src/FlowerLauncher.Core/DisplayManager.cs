@@ -18,30 +18,68 @@ public class DisplayManager
     /// <summary>
     /// 接続中(デスクトップにアタッチ済み)のディスプレイ一覧を取得する。
     /// UIの「ディスプレイ選択」コンボボックス用。
+    ///
+    /// EnumDisplayDevices は1段階目(lpDevice=null)だとアダプタ(GPU)単位の列挙になり、
+    /// DeviceString がGPU名になってしまう。モニター名を得るには、
+    /// アダプタのDeviceName(例: \\.\DISPLAY1)を指定して2段階目を呼ぶ必要がある。
     /// </summary>
     public List<DisplayInfo> GetDisplays()
     {
         var result = new List<DisplayInfo>();
-        uint index = 0;
+        uint adapterIndex = 0;
 
         while (true)
         {
-            var device = new DISPLAY_DEVICE { cb = Marshal.SizeOf<DISPLAY_DEVICE>() };
-            if (!User32.EnumDisplayDevices(null, index, ref device, 0))
+            var adapter = new DISPLAY_DEVICE { cb = Marshal.SizeOf<DISPLAY_DEVICE>() };
+            if (!User32.EnumDisplayDevices(null, adapterIndex, ref adapter, 0))
             {
                 break; // 列挙終了
             }
+            adapterIndex++;
 
-            if ((device.StateFlags & DisplayDeviceStateFlags.AttachedToDesktop) != 0)
+            if ((adapter.StateFlags & DisplayDeviceStateFlags.AttachedToDesktop) == 0)
             {
-                var isPrimary = (device.StateFlags & DisplayDeviceStateFlags.PrimaryDevice) != 0;
-                result.Add(new DisplayInfo(result.Count, device.DeviceName, device.DeviceString, isPrimary));
+                continue;
             }
 
-            index++;
+            var isPrimary = (adapter.StateFlags & DisplayDeviceStateFlags.PrimaryDevice) != 0;
+            var monitorName = GetMonitorName(adapter.DeviceName) ?? adapter.DeviceString;
+
+            result.Add(new DisplayInfo(result.Count, adapter.DeviceName, monitorName, isPrimary));
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// アダプタに接続されたモニターのDeviceStringを取得する(モニター名)。
+    /// 取得できない場合は null を返す(呼び出し側でGPU名等にフォールバックする)。
+    /// </summary>
+    private static string? GetMonitorName(string adapterDeviceName)
+    {
+        var monitor = new DISPLAY_DEVICE { cb = Marshal.SizeOf<DISPLAY_DEVICE>() };
+        if (!User32.EnumDisplayDevices(adapterDeviceName, 0, ref monitor, Constants.EDD_GET_DEVICE_INTERFACE_NAME))
+        {
+            return null;
+        }
+
+        return string.IsNullOrWhiteSpace(monitor.DeviceString) ? null : monitor.DeviceString;
+    }
+
+    /// <summary>
+    /// 指定デバイスの現在の表示領域(仮想デスクトップ座標)を取得する。
+    /// WinFormsのScreenクラスはキャッシュされることがあり解像度変更直後は値が古い場合があるため、
+    /// 常にWin32から直接取得する。
+    /// </summary>
+    public Rectangle GetDeviceBounds(string deviceName)
+    {
+        var devMode = CreateDevMode();
+        if (!User32.EnumDisplaySettings(deviceName, Constants.ENUM_CURRENT_SETTINGS, ref devMode))
+        {
+            throw new InvalidOperationException($"ディスプレイの位置情報を取得できませんでした: {deviceName}");
+        }
+
+        return new Rectangle(devMode.dmPositionX, devMode.dmPositionY, devMode.dmPelsWidth, devMode.dmPelsHeight);
     }
 
     /// <summary>

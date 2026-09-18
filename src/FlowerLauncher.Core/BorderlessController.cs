@@ -17,6 +17,7 @@ public sealed class BorderlessController : IDisposable
 {
     private nint _targetHwnd;
     private nint _originalStyle;
+    private Rectangle _originalWindowRect;
     private bool _isApplied;
 
     private BlackBackgroundWindow? _blackWindow;
@@ -40,6 +41,10 @@ public sealed class BorderlessController : IDisposable
 
         _targetHwnd = hwnd;
         _originalStyle = User32.GetWindowLongPtr(hwnd, Constants.GWL_STYLE);
+
+        User32.GetWindowRect(hwnd, out var originalRect);
+        _originalWindowRect = new Rectangle(
+            originalRect.Left, originalRect.Top, originalRect.Width, originalRect.Height);
 
         var newStyle = (_originalStyle
             & ~Constants.WS_CAPTION
@@ -114,9 +119,10 @@ public sealed class BorderlessController : IDisposable
         if (_targetHwnd != 0)
         {
             User32.SetWindowLongPtr(_targetHwnd, Constants.GWL_STYLE, _originalStyle);
-            User32.SetWindowPos(_targetHwnd, 0, 0, 0, 0, 0,
-                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOZORDER
-                | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED);
+            User32.SetWindowPos(_targetHwnd, 0,
+                _originalWindowRect.X, _originalWindowRect.Y,
+                _originalWindowRect.Width, _originalWindowRect.Height,
+                Constants.SWP_NOZORDER | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED);
         }
 
         _isApplied = false;

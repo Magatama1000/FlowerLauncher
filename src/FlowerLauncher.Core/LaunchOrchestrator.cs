@@ -26,6 +26,22 @@ public sealed class LaunchOrchestrator : IDisposable
     private Size _lastClientSize;
     private bool _resolutionChanged;
 
+    // 初回のウィンドウモード検知・適用が完了したかどうか。
+    // 一度適用した後は、こちらがWS_POPUP化した結果をWindowMonitorが
+    // 「排他的フルスクリーンに戻った」と誤検知してしまうため、監視を止めて
+    // 以降はUIからの明示的なモード切替(SwitchMode)でのみ状態を変更する。
+    private nint _targetHwnd;
+    private bool _hasAppliedOnce;
+
+    private CancellationTokenSource? _transitionDelayCts;
+
+    /// <summary>
+    /// ウィンドウモード検知から実際の処理実行までの待機時間。
+    /// 古いタイトルとの互換性のため、検知直後ではなく少し間を置いて実行する。
+    /// 待機中に別の状態変化が起きた場合はキャンセルされる。
+    /// </summary>
+    public TimeSpan TransitionDelay { get; set; } = TimeSpan.FromSeconds(7);
+
     public LaunchMode CurrentMode { get; private set; }
     public bool IsRunning => _process is { HasExited: false };
 
@@ -43,6 +59,8 @@ public sealed class LaunchOrchestrator : IDisposable
         }
 
         CurrentMode = mode;
+        // 起動時のモードに関わらず、選択されたディスプレイは常に保持しておく。
+        // (ウィンドウで起動 → 後からボーダーレスへ切替、というケースに対応するため)
         _display = display;
 
         _process = Process.Start(new ProcessStartInfo(exePath)
@@ -63,23 +81,52 @@ public sealed class LaunchOrchestrator : IDisposable
     }
 
     /// <summary>
+    /// 選択中のディスプレイを更新する(UIのディスプレイ選択コンボボックス変更時に呼ぶ)。
+    /// 現在ボーダーレスモードで稼働中の場合、新しいディスプレイへ即座に再適用する。
+    /// </summary>
+    public void SetDisplay(DisplayInfo? display)
+    {
+        var previousDisplay = _display;
+        _display = display;
+
+        if (_hasAppliedOnce && _targetHwnd != 0 && CurrentMode == LaunchMode.Borderless
+            && display is not null && display.DeviceName != previousDisplay?.DeviceName)
+        {
+            // 前のディスプレイに適用していた一時的な解像度変更を元に戻してから、
+            // 新しいディスプレイへ切り替える
+            RestoreResolutionIfChanged();
+            ApplyCurrentMode(_targetHwnd);
+        }
+    }
+
+    /// <summary>
     /// 起動中にウィンドウ/ボーダーレスのモードを切り替える。
+    /// 初回のウィンドウモード検知が完了していない場合は何もしない
+    /// (ゲームがまだ排他的フルスクリーン中で、こちらから制御できる状態にないため)。
     /// </summary>
     public void SwitchMode(LaunchMode mode)
     {
         CurrentMode = mode;
 
-        if (_windowMonitor is null || _windowMonitor.CurrentMode != WindowMode.Windowed)
+        if (!_hasAppliedOnce || _targetHwnd == 0)
         {
             Report("フルスクリーン中です。ゲーム内でウィンドウモードに切り替えてから反映されます。");
             return;
         }
 
-        ApplyCurrentMode(_windowMonitor.CurrentWindowHandle);
+        ApplyCurrentMode(_targetHwnd);
     }
 
     private void OnWindowModeChanged(object? sender, WindowModeChangedEventArgs e)
     {
+        // 一度こちらで制御を開始した後は、WindowMonitorのポーリングは
+        // WS_POPUP化した状態を誤って「排他的フルスクリーン」と判定してしまうため無視する。
+        // (以降のモード切替はUIからのSwitchMode経由でのみ行う)
+        if (_hasAppliedOnce)
+        {
+            return;
+        }
+
         // WindowMonitorのポーリングスレッド(バックグラウンド)からの通知を
         // UIスレッドへマーシャリングする(Form操作・SetWinEventHookのため)
         _uiContext.Post(_ =>
@@ -90,8 +137,48 @@ public sealed class LaunchOrchestrator : IDisposable
                 return;
             }
 
-            ApplyCurrentMode(e.WindowHandle);
+            ScheduleInitialApply(e.WindowHandle);
         }, null);
+    }
+
+    /// <summary>
+    /// 互換性のため、検知から実際の処理実行まで TransitionDelay だけ待機してから適用する。
+    /// 待機中に再度この処理が呼ばれた場合は前の待機をキャンセルする。
+    /// </summary>
+    private void ScheduleInitialApply(nint hwnd)
+    {
+        _transitionDelayCts?.Cancel();
+        _transitionDelayCts = new CancellationTokenSource();
+        var token = _transitionDelayCts.Token;
+
+        Report($"ウィンドウモードを検知しました。互換性のため{TransitionDelay.TotalSeconds:0}秒待機します...");
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TransitionDelay, token);
+            }
+            catch (TaskCanceledException)
+            {
+                return;
+            }
+
+            _uiContext.Post(_ =>
+            {
+                if (token.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                // 初回検知完了。以降はWindowMonitorのポーリングに頼らない。
+                _hasAppliedOnce = true;
+                _targetHwnd = hwnd;
+                _windowMonitor?.Stop();
+
+                ApplyCurrentMode(hwnd);
+            }, null);
+        }, token);
     }
 
     private void ApplyCurrentMode(nint hwnd)
@@ -110,13 +197,6 @@ public sealed class LaunchOrchestrator : IDisposable
         if (_display is null)
         {
             Report("ディスプレイが選択されていません。");
-            return;
-        }
-
-        var screen = Screen.AllScreens.FirstOrDefault(s => s.DeviceName == _display.DeviceName);
-        if (screen is null)
-        {
-            Report($"ディスプレイ {_display.DeviceName} が見つかりません。");
             return;
         }
 
@@ -141,7 +221,10 @@ public sealed class LaunchOrchestrator : IDisposable
             }
         }
 
-        var displayBounds = screen.Bounds;
+        // 解像度変更"後"の実座標を取得する。WinFormsのScreenクラスは
+        // 変更直前の状態をキャッシュしていることがあり、特にセカンダリディスプレイで
+        // 座標がずれる原因になるため、Win32から直接取得する。
+        var displayBounds = _displayManager.GetDeviceBounds(_display.DeviceName);
         _borderlessController.Apply(hwnd, displayBounds, _lastClientSize, targetSize);
 
         Report($"ボーダーレス化しました({_lastClientSize.Width}x{_lastClientSize.Height} → {targetSize.Width}x{targetSize.Height})。");
@@ -161,6 +244,7 @@ public sealed class LaunchOrchestrator : IDisposable
         // Process.Exited はスレッドプール上で発火するため、UIスレッドへマーシャリングする
         _uiContext.Post(_ =>
         {
+            _transitionDelayCts?.Cancel();
             _windowMonitor?.Stop();
             _borderlessController.Remove();
             RestoreResolutionIfChanged();
@@ -174,6 +258,7 @@ public sealed class LaunchOrchestrator : IDisposable
 
     public void Dispose()
     {
+        _transitionDelayCts?.Cancel();
         _windowMonitor?.Dispose();
         _borderlessController.Dispose();
         RestoreResolutionIfChanged();

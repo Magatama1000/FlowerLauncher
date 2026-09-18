@@ -20,7 +20,7 @@ public sealed class ZOrderKeeper : IDisposable
     // デリゲートはアンマネージド側から参照され続けるため、GCされないようフィールドで保持する
     private readonly User32.WinEventDelegate _callback;
 
-    private System.Threading.Timer? _fallbackTimer;
+    private System.Windows.Forms.Timer? _fallbackTimer;
 
     public ZOrderKeeper(nint targetHwnd, Func<nint> getBlackWindowHandle)
     {
@@ -39,9 +39,13 @@ public sealed class ZOrderKeeper : IDisposable
             Constants.EVENT_OBJECT_LOCATIONCHANGE, Constants.EVENT_OBJECT_LOCATIONCHANGE,
             0, _callback, 0, 0, Constants.WINEVENT_OUTOFCONTEXT);
 
-        // フック取りこぼし時の保険として、1秒間隔で低頻度補正を行う
-        _fallbackTimer = new System.Threading.Timer(_ => SyncZOrder(), null,
-            TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        // フック取りこぼし時の保険として、1秒間隔で低頻度補正を行う。
+        // System.Windows.Forms.Timer は Tick イベントがUIスレッドのメッセージループ経由で
+        // 発火するため、Form操作を安全に行える(System.Threading.Timerだとスレッドプール上で
+        // 実行されクロススレッド例外の原因になる)。
+        _fallbackTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        _fallbackTimer.Tick += (_, _) => SyncZOrder();
+        _fallbackTimer.Start();
     }
 
     private void OnWinEvent(
@@ -74,9 +78,26 @@ public sealed class ZOrderKeeper : IDisposable
             return;
         }
 
-        // 黒背景ウィンドウを対象ウィンドウの直後(すぐ下)のZオーダーに配置する
-        User32.SetWindowPos(blackHwnd, _targetHwnd, 0, 0, 0, 0,
-            Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE | Constants.SWP_SHOWWINDOW);
+        var isForeground = User32.GetForegroundWindow() == _targetHwnd;
+
+        if (isForeground)
+        {
+            // ゲームがフォアグラウンドの間は対象ウィンドウ・黒背景ともにTopMost化し、
+            // タスクバーより前面に出す(タスクバーが黒背景の下から見えてしまう問題への対応)
+            User32.SetWindowPos(_targetHwnd, Constants.HWND_TOPMOST, 0, 0, 0, 0,
+                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
+            User32.SetWindowPos(blackHwnd, _targetHwnd, 0, 0, 0, 0,
+                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE | Constants.SWP_SHOWWINDOW);
+        }
+        else
+        {
+            // フォーカスが外れている間はTopMostを解除し、他アプリやタスクバー操作を妨げないよう
+            // 黒背景を隠す(ゲームに戻った際に再度TopMost化・表示される)
+            User32.SetWindowPos(_targetHwnd, Constants.HWND_NOTOPMOST, 0, 0, 0, 0,
+                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
+            User32.SetWindowPos(blackHwnd, 0, 0, 0, 0, 0,
+                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE | Constants.SWP_HIDEWINDOW);
+        }
     }
 
     public void Dispose()

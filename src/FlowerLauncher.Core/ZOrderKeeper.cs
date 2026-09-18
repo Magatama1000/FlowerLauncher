@@ -113,10 +113,19 @@ public sealed class ZOrderKeeper : IDisposable
             // タスクバー等)が前面に出された場合は、それらの操作を妨げないよう
             // TopMostを解除し、黒背景は非表示にする。
             //
-            // 注: hWndInsertAfter に 0 を渡すと HWND_TOP (Zオーダー最上位)を意味してしまうため、
+            // 注1: hWndInsertAfter に 0 を渡すと HWND_TOP (Zオーダー最上位)を意味してしまうため、
             // 以前はこの分岐で黒背景を誤って最前面に出してしまっていた(修正済み)。
+            //
+            // 注2: HWND_NOTOPMOST はTopMost属性を外すだけでなく、「非TopMostウィンドウの中で
+            // 最前面に持ってくる」という副作用がある(Win32の仕様)。そのため1回のSetWindowPos
+            // 呼び出しだけでは、道を譲ったつもりのゲームが逆に新しいフォアグラウンドウィンドウより
+            // 前面に出てしまう。これを避けるため、TopMost解除の直後にもう一度SetWindowPosを呼び、
+            // フォアグラウンドウィンドウの"すぐ後ろ"へ明示的に挿入する。
             User32.SetWindowPos(_targetHwnd, Constants.HWND_NOTOPMOST, 0, 0, 0, 0,
                 Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
+            User32.SetWindowPos(_targetHwnd, foregroundHwnd, 0, 0, 0, 0,
+                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
+
             User32.SetWindowPos(blackHwnd, 0, 0, 0, 0, 0,
                 Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE | Constants.SWP_HIDEWINDOW);
         }

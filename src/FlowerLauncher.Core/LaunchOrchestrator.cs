@@ -40,7 +40,7 @@ public sealed class LaunchOrchestrator : IDisposable
     /// 古いタイトルとの互換性のため、検知直後ではなく少し間を置いて実行する。
     /// 待機中に別の状態変化が起きた場合はキャンセルされる。
     /// </summary>
-    public TimeSpan TransitionDelay { get; set; } = TimeSpan.FromSeconds(7);
+    public TimeSpan TransitionDelay { get; set; } = TimeSpan.FromSeconds(5);
 
     public LaunchMode CurrentMode { get; private set; }
     public bool IsRunning => _process is { HasExited: false };

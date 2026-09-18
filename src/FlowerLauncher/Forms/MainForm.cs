@@ -1,27 +1,26 @@
-using FlowerLauncher.Core.Models;
 using FlowerLauncher.Core;
+using FlowerLauncher.Core.Models;
 using MaterialSkin;
 using MaterialSkin.Controls;
 
 namespace FlowerLauncher.Forms;
 
 /// <summary>
-/// メイン画面。
-/// タイトル一覧・起動モード選択・ディスプレイ選択・起動ボタンを配置する。
-/// 具体的なコントロール配置(MaterialSkin.2コンポーネント)は次のステップで実装する。
+/// 動作確認用の仮UI。
+/// exeパスの直接入力・モード選択・起動ボタンのみのシンプルな構成で、
+/// LaunchOrchestratorの配線(検知→解像度選定→ボーダーレス化)を先に確認する。
+/// 本UI(タイトル一覧・追加/編集ダイアログ等)は別途実装する。
 /// </summary>
 public partial class MainForm : MaterialForm
 {
-    private readonly SettingsStore _settingsStore = new();
-    private LauncherSettings _settings = new();
     private readonly MaterialSkinManager _materialSkinManager;
+    private readonly DisplayManager _displayManager = new();
+    private LaunchOrchestrator? _orchestrator;
 
     public MainForm()
     {
         InitializeComponent();
 
-        // MaterialSkin.2 テーマ初期化
-        // アクセントカラーは要件定義書のパレット(ワインレッド系)に後で合わせて調整する
         _materialSkinManager = MaterialSkinManager.Instance;
         _materialSkinManager.AddFormToManage(this);
         _materialSkinManager.Theme = MaterialSkinManager.Themes.LIGHT;
@@ -29,19 +28,95 @@ public partial class MainForm : MaterialForm
             Primary.Pink800, Primary.Pink900, Primary.Pink500,
             Accent.Pink200, TextShade.WHITE);
 
-        LoadSettings();
+        LoadDisplays();
     }
 
-    private void LoadSettings()
+    private void LoadDisplays()
     {
-        _settings = _settingsStore.Load();
-
-        // TODO: タイトル一覧をリストコントロールへ反映
-        // TODO: launcherSettings.mode / displayIndex をラジオボタン・コンボボックスへ反映
+        displayComboBox.Items.Clear();
+        foreach (var display in _displayManager.GetDisplays())
+        {
+            displayComboBox.Items.Add($"{display.Index + 1} {display.DeviceString}");
+        }
+        if (displayComboBox.Items.Count > 0)
+        {
+            displayComboBox.SelectedIndex = 0;
+        }
     }
 
-    // TODO: ＋追加 クリック時の処理(OpenFileDialog → タイトル入力ダイアログ)
-    // TODO: ✎編集 クリック時の処理(TitleEditForm を開く)
-    // TODO: 起動 クリック時の処理(対象exe起動 + WindowMonitor 開始)
-    // TODO: モード切替(ウィンドウ/ボーダーレス)ラジオボタンの CheckedChanged
+    private void OnLaunchClick(object? sender, EventArgs e)
+    {
+        if (_orchestrator is { IsRunning: true })
+        {
+            AppendLog("既に起動中です。");
+            return;
+        }
+
+        var exePath = exePathTextBox.Text.Trim();
+        if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
+        {
+            AppendLog("実行ファイルのパスが不正です。");
+            return;
+        }
+
+        var mode = borderlessRadioButton.Checked ? LaunchMode.Borderless : LaunchMode.Windowed;
+        DisplayInfo? display = null;
+
+        if (mode == LaunchMode.Borderless)
+        {
+            var displays = _displayManager.GetDisplays();
+            var selectedIndex = displayComboBox.SelectedIndex;
+            if (selectedIndex < 0 || selectedIndex >= displays.Count)
+            {
+                AppendLog("ディスプレイを選択してください。");
+                return;
+            }
+            display = displays[selectedIndex];
+        }
+
+        _orchestrator = new LaunchOrchestrator();
+        _orchestrator.StatusChanged += (_, message) => AppendLog(message);
+        _orchestrator.ProcessExited += (_, _) =>
+        {
+            launchButton.Text = "起動";
+            _orchestrator?.Dispose();
+            _orchestrator = null;
+        };
+
+        try
+        {
+            _orchestrator.Launch(exePath, mode, display);
+            launchButton.Text = "終了待機中...";
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"起動に失敗しました: {ex.Message}");
+        }
+    }
+
+    private void OnModeChanged(object? sender, EventArgs e)
+    {
+        var mode = borderlessRadioButton.Checked ? LaunchMode.Borderless : LaunchMode.Windowed;
+        displayComboBox.Enabled = mode == LaunchMode.Borderless;
+
+        // 起動中の場合は即座にモード切替を反映する
+        _orchestrator?.SwitchMode(mode);
+    }
+
+    private void AppendLog(string message)
+    {
+        logTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+    }
+
+    private void OnBrowseClick(object? sender, EventArgs e)
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Filter = "実行ファイル (*.exe)|*.exe",
+        };
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            exePathTextBox.Text = dialog.FileName;
+        }
+    }
 }

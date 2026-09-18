@@ -1,0 +1,130 @@
+using FlowerLauncher.Core.Native;
+
+namespace FlowerLauncher.Core;
+
+/// <summary>
+/// 対象ウィンドウのボーダーレス化/解除を統括する。
+///
+/// ボーダーレス化(Apply):
+///   1. WS_CAPTION/WS_BORDER等を除去してWS_POPUP化(タイトルバー・枠を除去)
+///   2. ディスプレイ解像度とクライアント領域が異なる場合、中央配置+黒背景ウィンドウ表示
+///      同じ場合は黒背景ウィンドウなしでWS_POPUP化のみ
+///   3. ZOrderKeeperで黒背景ウィンドウのZオーダーを対象ウィンドウに追従させる
+///
+/// 解除(Remove): 元のウィンドウスタイルに戻し、黒背景ウィンドウを破棄する。
+/// </summary>
+public sealed class BorderlessController : IDisposable
+{
+    private nint _targetHwnd;
+    private nint _originalStyle;
+    private bool _isApplied;
+
+    private BlackBackgroundWindow? _blackWindow;
+    private ZOrderKeeper? _zOrderKeeper;
+
+    /// <summary>
+    /// ボーダーレス化を適用する。
+    /// </summary>
+    /// <param name="hwnd">対象ウィンドウのハンドル。</param>
+    /// <param name="displayBounds">対象ディスプレイの表示領域(黒背景ウィンドウのサイズ)。</param>
+    /// <param name="clientSize">ボーダーレス化前のクライアント領域サイズ(引き伸ばしせず表示するサイズ)。</param>
+    /// <param name="targetResolutionSize">選定されたディスプレイ解像度のサイズ。</param>
+    public void Apply(nint hwnd, Rectangle displayBounds, Size clientSize, Size targetResolutionSize)
+    {
+        if (_isApplied && _targetHwnd == hwnd)
+        {
+            // 既に適用中の場合は位置・黒背景の状態のみ更新する
+            UpdateLayout(displayBounds, clientSize, targetResolutionSize);
+            return;
+        }
+
+        _targetHwnd = hwnd;
+        _originalStyle = User32.GetWindowLongPtr(hwnd, Constants.GWL_STYLE);
+
+        var newStyle = (_originalStyle
+            & ~Constants.WS_CAPTION
+            & ~Constants.WS_BORDER
+            & ~Constants.WS_THICKFRAME
+            & ~Constants.WS_SYSMENU
+            & ~Constants.WS_MINIMIZEBOX
+            & ~Constants.WS_MAXIMIZEBOX)
+            | Constants.WS_POPUP;
+
+        User32.SetWindowLongPtr(hwnd, Constants.GWL_STYLE, newStyle);
+
+        UpdateLayout(displayBounds, clientSize, targetResolutionSize);
+
+        _zOrderKeeper = new ZOrderKeeper(_targetHwnd, () => _blackWindow?.Handle ?? 0);
+        _zOrderKeeper.Start();
+
+        _isApplied = true;
+    }
+
+    /// <summary>
+    /// 中央配置・黒背景ウィンドウの表示/非表示を、現在の解像度に合わせて更新する。
+    /// モード切替時(起動後のウィンドウ⇔ボーダーレス切替)にも利用する。
+    /// </summary>
+    private void UpdateLayout(Rectangle displayBounds, Size clientSize, Size targetResolutionSize)
+    {
+        var x = displayBounds.Left + (targetResolutionSize.Width - clientSize.Width) / 2;
+        var y = displayBounds.Top + (targetResolutionSize.Height - clientSize.Height) / 2;
+
+        User32.SetWindowPos(_targetHwnd, 0, x, y, clientSize.Width, clientSize.Height,
+            Constants.SWP_NOZORDER | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED);
+
+        var needsBlackBackground = targetResolutionSize != clientSize;
+
+        if (needsBlackBackground)
+        {
+            if (_blackWindow is null)
+            {
+                _blackWindow = new BlackBackgroundWindow(displayBounds);
+                _blackWindow.Show();
+            }
+            else
+            {
+                _blackWindow.Bounds = displayBounds;
+            }
+        }
+        else
+        {
+            _blackWindow?.Close();
+            _blackWindow?.Dispose();
+            _blackWindow = null;
+        }
+    }
+
+    /// <summary>
+    /// ボーダーレス化を解除し、元のウィンドウスタイルに戻す。
+    /// </summary>
+    public void Remove()
+    {
+        if (!_isApplied)
+        {
+            return;
+        }
+
+        _zOrderKeeper?.Dispose();
+        _zOrderKeeper = null;
+
+        _blackWindow?.Close();
+        _blackWindow?.Dispose();
+        _blackWindow = null;
+
+        if (_targetHwnd != 0)
+        {
+            User32.SetWindowLongPtr(_targetHwnd, Constants.GWL_STYLE, _originalStyle);
+            User32.SetWindowPos(_targetHwnd, 0, 0, 0, 0, 0,
+                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOZORDER
+                | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED);
+        }
+
+        _isApplied = false;
+        _targetHwnd = 0;
+    }
+
+    public void Dispose()
+    {
+        Remove();
+    }
+}

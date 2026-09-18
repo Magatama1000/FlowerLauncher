@@ -62,16 +62,19 @@ internal static partial class User32
     public static partial bool UnhookWinEvent(nint hWinEventHook);
 
     // ---- ディスプレイ制御 ----
+    // 注: DEVMODE / DISPLAY_DEVICE は ByValTStr 固定長文字列フィールドを含み、
+    // LibraryImport のソースジェネレータ方式マーシャリングでは扱えないため(SYSLIB1051)、
+    // この3関数のみ従来方式の DllImport を使用する。
 
-    [LibraryImport("user32.dll", EntryPoint = "EnumDisplaySettingsW", StringMarshalling = StringMarshalling.Utf16)]
+    [DllImport("user32.dll", EntryPoint = "EnumDisplaySettingsW", CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool EnumDisplaySettings(string? lpszDeviceName, int iModeNum, ref DEVMODE lpDevMode);
+    public static extern bool EnumDisplaySettings(string? lpszDeviceName, int iModeNum, ref DEVMODE lpDevMode);
 
-    [LibraryImport("user32.dll", EntryPoint = "ChangeDisplaySettingsExW", StringMarshalling = StringMarshalling.Utf16)]
-    public static partial int ChangeDisplaySettingsEx(
+    [DllImport("user32.dll", EntryPoint = "ChangeDisplaySettingsExW", CharSet = CharSet.Unicode)]
+    public static extern int ChangeDisplaySettingsEx(
         string? lpszDeviceName, ref DEVMODE lpDevMode, nint hwnd, uint dwflags, nint lParam);
 
-    [LibraryImport("user32.dll", EntryPoint = "EnumDisplayDevicesW", StringMarshalling = StringMarshalling.Utf16)]
+    [DllImport("user32.dll", EntryPoint = "EnumDisplayDevicesW", CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool EnumDisplayDevices(string? lpDevice, uint iDevNum, ref DISPLAY_DEVICE lpDisplayDevice, uint dwFlags);
+    public static extern bool EnumDisplayDevices(string? lpDevice, uint iDevNum, ref DISPLAY_DEVICE lpDisplayDevice, uint dwFlags);
 }

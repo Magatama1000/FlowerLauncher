@@ -1,8 +1,18 @@
+using MaterialSkin.Controls;
+
 namespace FlowerLauncher.Forms;
 
 partial class MainForm
 {
-    private System.ComponentModel.IContainer components = null;
+    private System.ComponentModel.IContainer components = null!;
+
+    private TextBox exePathTextBox = null!;
+    private MaterialButton browseButton = null!;
+    private RadioButton windowedRadioButton = null!;
+    private RadioButton borderlessRadioButton = null!;
+    private ComboBox displayComboBox = null!;
+    private MaterialButton launchButton = null!;
+    private TextBox logTextBox = null!;
 
     protected override void Dispose(bool disposing)
     {
@@ -13,15 +23,48 @@ partial class MainForm
         base.Dispose(disposing);
     }
 
-    // TODO: MaterialSkin.2 コンポーネント(MaterialListBox, MaterialRadioButton,
-    // MaterialComboBox, MaterialButton 等)をここに配置する。
-    // MaterialForm自体が独自のタイトルバーを描画するため、FormBorderStyleの手動変更は不要。
-
     private void InitializeComponent()
     {
         components = new System.ComponentModel.Container();
+
+        exePathTextBox = new TextBox { Location = new Point(20, 70), Width = 400 };
+        browseButton = new MaterialButton { Text = "参照", Location = new Point(430, 66), Width = 90 };
+        browseButton.Click += OnBrowseClick;
+
+        windowedRadioButton = new RadioButton { Text = "ウィンドウ", Location = new Point(20, 110) };
+        borderlessRadioButton = new RadioButton { Text = "ボーダーレス", Location = new Point(20, 135), Checked = true };
+        windowedRadioButton.CheckedChanged += OnModeChanged;
+        borderlessRadioButton.CheckedChanged += OnModeChanged;
+
+        displayComboBox = new ComboBox
+        {
+            Location = new Point(180, 135),
+            Width = 250,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+        };
+
+        launchButton = new MaterialButton { Text = "起動", Location = new Point(20, 175), Width = 120 };
+        launchButton.Click += OnLaunchClick;
+
+        logTextBox = new TextBox
+        {
+            Location = new Point(20, 220),
+            Size = new Size(500, 160),
+            Multiline = true,
+            ReadOnly = true,
+            ScrollBars = ScrollBars.Vertical,
+        };
+
+        Controls.Add(exePathTextBox);
+        Controls.Add(browseButton);
+        Controls.Add(windowedRadioButton);
+        Controls.Add(borderlessRadioButton);
+        Controls.Add(displayComboBox);
+        Controls.Add(launchButton);
+        Controls.Add(logTextBox);
+
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(560, 420);
-        Text = "Flower Launcher";
+        Text = "Flower Launcher (仮UI - 動作確認用)";
     }
 }

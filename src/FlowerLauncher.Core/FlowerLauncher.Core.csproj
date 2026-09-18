@@ -8,6 +8,8 @@
     <AssemblyName>FlowerLauncher.Core</AssemblyName>
     <!-- Win32 API (SetWinEventHook 等) を利用するため -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- BlackBackgroundWindow(Form)を利用するため -->
+    <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
 
 </Project>

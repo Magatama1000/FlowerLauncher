@@ -26,8 +26,10 @@ internal static class Constants
     public const uint SWP_NOMOVE = 0x0002;
     public const uint SWP_NOSIZE = 0x0001;
     public const uint SWP_NOACTIVATE = 0x0010;
+    public const uint SWP_NOZORDER = 0x0004;
     public const uint SWP_SHOWWINDOW = 0x0040;
     public const uint SWP_HIDEWINDOW = 0x0080;
+    public const uint SWP_FRAMECHANGED = 0x0020; // スタイル変更を即時反映させる
 
     public static readonly nint HWND_TOPMOST = -1;
     public static readonly nint HWND_NOTOPMOST = -2;
@@ -45,6 +47,15 @@ internal static class Constants
 
     public const int DM_PELSWIDTH = 0x00080000;
     public const int DM_PELSHEIGHT = 0x00100000;
+    public const int DM_DISPLAYFREQUENCY = 0x00400000;
+
+    // ChangeDisplaySettingsEx 追加の戻り値
+    public const int DISP_CHANGE_RESTART = 1;
+    public const int DISP_CHANGE_FAILED = -1;
+    public const int DISP_CHANGE_BADMODE = -2;
+
+    // EnumDisplayDevices フラグ
+    public const uint EDD_GET_DEVICE_INTERFACE_NAME = 0x00000001;
 }
 
 /// <summary>

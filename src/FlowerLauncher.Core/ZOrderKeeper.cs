@@ -8,6 +8,14 @@ namespace FlowerLauncher.Core;
 ///
 /// メイン: SetWinEventHook(EVENT_SYSTEM_FOREGROUND / EVENT_OBJECT_LOCATIONCHANGE)によるイベント駆動
 /// 保険: 低頻度ポーリングを併走し、フック取りこぼし時に補正する
+///
+/// 表示方針:
+///   - ゲーム自身がフォアグラウンドの間、またはフォアグラウンドウィンドウが
+///     ゲームのモニターと重なっていない間は、黒背景・ゲームともにTopMost化して
+///     タスクバーより前面に維持する(黒枠を常に見せる)。
+///   - フォアグラウンドウィンドウがゲームのモニターと重なる場合(=ユーザーが
+///     同じモニター上の別ウィンドウを前面に出した場合)は、そのウィンドウを
+///     隠さないようTopMostを解除する(黒背景自体は非表示にしない)。
 /// </summary>
 public sealed class ZOrderKeeper : IDisposable
 {
@@ -22,9 +30,16 @@ public sealed class ZOrderKeeper : IDisposable
 
     private System.Windows.Forms.Timer? _fallbackTimer;
 
-    public ZOrderKeeper(nint targetHwnd, Func<nint> getBlackWindowHandle)
+    /// <summary>
+    /// ゲームが表示されているディスプレイの範囲。稼働中にディスプレイが切り替わった場合、
+    /// BorderlessController側から更新する。
+    /// </summary>
+    public Rectangle DisplayBounds { get; set; }
+
+    public ZOrderKeeper(nint targetHwnd, Rectangle displayBounds, Func<nint> getBlackWindowHandle)
     {
         _targetHwnd = targetHwnd;
+        DisplayBounds = displayBounds;
         _getBlackWindowHandle = getBlackWindowHandle;
         _callback = OnWinEvent;
     }
@@ -78,12 +93,15 @@ public sealed class ZOrderKeeper : IDisposable
             return;
         }
 
-        var isForeground = User32.GetForegroundWindow() == _targetHwnd;
+        var foregroundHwnd = User32.GetForegroundWindow();
+        var isGameForeground = foregroundHwnd == _targetHwnd;
+        var shouldYield = !isGameForeground && ForegroundOverlapsGameMonitor(foregroundHwnd);
 
-        if (isForeground)
+        if (!shouldYield)
         {
-            // ゲームがフォアグラウンドの間は対象ウィンドウ・黒背景ともにTopMost化し、
-            // タスクバーより前面に出す(タスクバーが黒背景の下から見えてしまう問題への対応)
+            // ゲーム自身がフォアグラウンド、またはフォアグラウンドウィンドウが
+            // ゲームのモニターと重なっていない(=別モニターの操作)場合は、
+            // 黒枠を維持したままTopMost化してタスクバーより前面に出す
             User32.SetWindowPos(_targetHwnd, Constants.HWND_TOPMOST, 0, 0, 0, 0,
                 Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
             User32.SetWindowPos(blackHwnd, _targetHwnd, 0, 0, 0, 0,
@@ -91,13 +109,32 @@ public sealed class ZOrderKeeper : IDisposable
         }
         else
         {
-            // フォーカスが外れている間はTopMostを解除し、他アプリやタスクバー操作を妨げないよう
-            // 黒背景を隠す(ゲームに戻った際に再度TopMost化・表示される)
+            // ゲームと同じモニター上の別ウィンドウが前面に出された場合は、
+            // それを隠さないようTopMostを解除する(黒背景自体は非表示にしない)
             User32.SetWindowPos(_targetHwnd, Constants.HWND_NOTOPMOST, 0, 0, 0, 0,
                 Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
             User32.SetWindowPos(blackHwnd, 0, 0, 0, 0, 0,
-                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE | Constants.SWP_HIDEWINDOW);
+                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE | Constants.SWP_SHOWWINDOW);
         }
+    }
+
+    /// <summary>
+    /// フォアグラウンドウィンドウがゲームの表示されているモニターの範囲と重なっているかを判定する。
+    /// </summary>
+    private bool ForegroundOverlapsGameMonitor(nint foregroundHwnd)
+    {
+        if (foregroundHwnd == 0 || DisplayBounds.IsEmpty)
+        {
+            return false;
+        }
+
+        if (!User32.GetWindowRect(foregroundHwnd, out var rect))
+        {
+            return false;
+        }
+
+        var foregroundRect = new Rectangle(rect.Left, rect.Top, rect.Width, rect.Height);
+        return foregroundRect.IntersectsWith(DisplayBounds);
     }
 
     public void Dispose()

@@ -227,6 +227,13 @@ public sealed class LaunchOrchestrator : IDisposable
         var displayBounds = _displayManager.GetDeviceBounds(_display.DeviceName);
         _borderlessController.Apply(hwnd, displayBounds, _lastClientSize, targetSize);
 
+        // 解像度変更のタイミングでWindowsが「全画面アプリ」とみなし、
+        // 自動的に最小化してしまうことがあるため、検知したら復元する
+        if (User32.IsIconic(hwnd))
+        {
+            User32.ShowWindow(hwnd, Constants.SW_RESTORE);
+        }
+
         Report($"ボーダーレス化しました({_lastClientSize.Width}x{_lastClientSize.Height} → {targetSize.Width}x{targetSize.Height})。");
     }
 
@@ -236,6 +243,7 @@ public sealed class LaunchOrchestrator : IDisposable
         {
             _displayManager.RestoreResolution(_originalDeviceName);
             _resolutionChanged = false;
+            _originalDeviceName = null; // 次回ディスプレイ切替時に正しい対象を追跡できるようにする
         }
     }
 

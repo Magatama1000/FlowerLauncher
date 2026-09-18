@@ -41,6 +41,10 @@ internal static partial class User32
     public static partial bool IsIconic(nint hWnd); // 最小化判定
 
     [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ShowWindow(nint hWnd, int nCmdShow);
+
+    [LibraryImport("user32.dll")]
     public static partial nint GetForegroundWindow();
 
     // ---- Zオーダー・位置制御 ----

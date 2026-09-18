@@ -54,6 +54,10 @@ internal static class Constants
     public const int DISP_CHANGE_FAILED = -1;
     public const int DISP_CHANGE_BADMODE = -2;
 
+    // ShowWindow コマンド
+    public const int SW_MINIMIZE = 6;
+    public const int SW_RESTORE = 9;
+
     // EnumDisplayDevices フラグ
     public const uint EDD_GET_DEVICE_INTERFACE_NAME = 0x00000001;
 }

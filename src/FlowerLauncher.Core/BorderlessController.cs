@@ -59,7 +59,7 @@ public sealed class BorderlessController : IDisposable
 
         UpdateLayout(displayBounds, clientSize, targetResolutionSize);
 
-        _zOrderKeeper = new ZOrderKeeper(_targetHwnd, () => _blackWindow?.Handle ?? 0);
+        _zOrderKeeper = new ZOrderKeeper(_targetHwnd, displayBounds, () => _blackWindow?.Handle ?? 0);
         _zOrderKeeper.Start();
 
         _isApplied = true;
@@ -71,6 +71,11 @@ public sealed class BorderlessController : IDisposable
     /// </summary>
     private void UpdateLayout(Rectangle displayBounds, Size clientSize, Size targetResolutionSize)
     {
+        if (_zOrderKeeper is not null)
+        {
+            _zOrderKeeper.DisplayBounds = displayBounds;
+        }
+
         var x = displayBounds.Left + (targetResolutionSize.Width - clientSize.Width) / 2;
         var y = displayBounds.Top + (targetResolutionSize.Height - clientSize.Height) / 2;
 
@@ -123,6 +128,12 @@ public sealed class BorderlessController : IDisposable
                 _originalWindowRect.X, _originalWindowRect.Y,
                 _originalWindowRect.Width, _originalWindowRect.Height,
                 Constants.SWP_NOZORDER | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED);
+
+            // DirectX9世代のゲームは、ウィンドウサイズをプログラム的に変更しても
+            // 内部のバックバッファが追従せず、余白がグレーになることがある。
+            // 最小化→復元を挟むことで再描画のきっかけを与える(既知の回避策)。
+            User32.ShowWindow(_targetHwnd, Constants.SW_MINIMIZE);
+            User32.ShowWindow(_targetHwnd, Constants.SW_RESTORE);
         }
 
         _isApplied = false;

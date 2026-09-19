@@ -1,5 +1,3 @@
-using MaterialSkin.Controls;
-
 namespace FlowerLauncher.Forms;
 
 partial class MainForm
@@ -8,16 +6,16 @@ partial class MainForm
 
     private Label titleSectionLabel = null!;
     private ListBox titleListBox = null!;
-    private MaterialButton addButton = null!;
-    private MaterialButton editButton = null!;
+    private Button addButton = null!;
+    private Button editButton = null!;
 
     private RadioButton windowedRadioButton = null!;
     private RadioButton borderlessRadioButton = null!;
     private Label displayLabel = null!;
     private ComboBox displayComboBox = null!;
 
-    private MaterialButton launchButton = null!;
-    private MaterialButton minimizeRestoreButton = null!;
+    private Button launchButton = null!;
+    private Button minimizeRestoreButton = null!;
     private Label statusLabel = null!;
 
     protected override void Dispose(bool disposing)
@@ -58,17 +56,26 @@ partial class MainForm
             ItemHeight = 44,
             BorderStyle = BorderStyle.FixedSingle,
             IntegralHeight = false,
+            Font = new Font(FlowerLauncher.UiFonts.FamilyName, 9f),
         };
         titleListBox.DrawItem += OnDrawTitleItem;
 
-        addButton = new MaterialButton { Text = "＋追加", Location = new Point(20, 268), Width = 100 };
+        addButton = UiButtonFactory.CreatePrimary("＋追加", new Point(20, 268), 100);
         addButton.Click += OnAddClick;
 
-        editButton = new MaterialButton { Text = "✎編集", Location = new Point(130, 268), Width = 100 };
+        editButton = UiButtonFactory.CreateSecondary("✎編集", new Point(130, 268), 100);
         editButton.Click += OnEditClick;
 
-        windowedRadioButton = new RadioButton { Text = "ウィンドウ", Location = new Point(20, 310) };
-        borderlessRadioButton = new RadioButton { Text = "ボーダーレス", Location = new Point(20, 335), Checked = true };
+        windowedRadioButton = new RadioButton
+        {
+            Text = "ウィンドウ", Location = new Point(20, 310),
+            Font = new Font(FlowerLauncher.UiFonts.FamilyName, 9f),
+        };
+        borderlessRadioButton = new RadioButton
+        {
+            Text = "ボーダーレス", Location = new Point(20, 335), Checked = true,
+            Font = new Font(FlowerLauncher.UiFonts.FamilyName, 9f),
+        };
         windowedRadioButton.CheckedChanged += OnModeChanged;
         borderlessRadioButton.CheckedChanged += OnModeChanged;
 
@@ -84,19 +91,16 @@ partial class MainForm
             Location = new Point(180, 330),
             Width = 250,
             DropDownStyle = ComboBoxStyle.DropDownList,
+            Font = new Font(FlowerLauncher.UiFonts.FamilyName, 9f),
         };
         displayComboBox.SelectedIndexChanged += OnDisplaySelectionChanged;
 
-        launchButton = new MaterialButton { Text = "起動", Location = new Point(20, 375), Width = 120 };
+        launchButton = UiButtonFactory.CreatePrimary("起動", new Point(20, 375), 120);
         launchButton.Click += OnLaunchClick;
 
-        minimizeRestoreButton = new MaterialButton
-        {
-            Text = "最小化(デスクトップ解像度へ)",
-            Location = new Point(150, 375),
-            Width = 280,
-            Enabled = false,
-        };
+        minimizeRestoreButton = UiButtonFactory.CreateSecondary(
+            "最小化(デスクトップ解像度へ)", new Point(150, 375), 280);
+        minimizeRestoreButton.Enabled = false;
         minimizeRestoreButton.Click += OnMinimizeRestoreClick;
 
         statusLabel = new Label

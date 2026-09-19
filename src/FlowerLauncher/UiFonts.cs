@@ -11,7 +11,6 @@ internal static class UiFonts
 {
     private static readonly string[] PreferredFontNames =
     {
-        "Noto Sans JP",
         "Yu Gothic UI",
         "Meiryo UI",
     };

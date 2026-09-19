@@ -1,5 +1,4 @@
 using FlowerLauncher.Core.Models;
-using MaterialSkin.Controls;
 
 namespace FlowerLauncher.Forms;
 
@@ -39,28 +38,14 @@ public class TitleEditForm : Form
             BorderStyle = BorderStyle.FixedSingle,
         };
 
-        var addButton = new MaterialButton
-        {
-            Text = "＋追加",
-            Location = new Point(20, 330),
-            Width = 100,
-        };
+        var addButton = UiButtonFactory.CreateSecondary("＋追加", new Point(20, 330), 100);
         addButton.Click += OnAddClick;
 
-        var saveButton = new MaterialButton
-        {
-            Text = "保存",
-            Location = new Point(360, 370),
-            Width = 80,
-            DialogResult = DialogResult.OK,
-        };
-        var cancelButton = new MaterialButton
-        {
-            Text = "キャンセル",
-            Location = new Point(450, 370),
-            Width = 90,
-            DialogResult = DialogResult.Cancel,
-        };
+        var saveButton = UiButtonFactory.CreatePrimary("保存", new Point(360, 370), 80);
+        saveButton.DialogResult = DialogResult.OK;
+
+        var cancelButton = UiButtonFactory.CreateSecondary("キャンセル", new Point(450, 370), 90);
+        cancelButton.DialogResult = DialogResult.Cancel;
 
         Controls.Add(_rowsPanel);
         Controls.Add(addButton);
@@ -121,12 +106,7 @@ public class TitleEditForm : Form
         };
         nameTextBox.TextChanged += (_, _) => title.Name = nameTextBox.Text;
 
-        var pathButton = new MaterialButton
-        {
-            Text = "...",
-            Location = new Point(258, 4),
-            Width = 40,
-        };
+        var pathButton = UiButtonFactory.CreateSecondary("...", new Point(258, 4), 40, 34);
         pathButton.Click += (_, _) =>
         {
             using var dialog = new OpenFileDialog { Filter = "実行ファイル (*.exe)|*.exe" };
@@ -140,12 +120,7 @@ public class TitleEditForm : Form
             }
         };
 
-        var deleteButton = new MaterialButton
-        {
-            Text = "削除",
-            Location = new Point(306, 4),
-            Width = 60,
-        };
+        var deleteButton = UiButtonFactory.CreateSecondary("削除", new Point(306, 4), 60, 34);
         deleteButton.Click += (_, _) =>
         {
             _titles.Remove(title);

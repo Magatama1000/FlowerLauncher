@@ -1,5 +1,3 @@
-using MaterialSkin.Controls;
-
 namespace FlowerLauncher.Forms;
 
 /// <summary>
@@ -36,20 +34,11 @@ public class AddTitleDialog : Form
             Text = initialName,
         };
 
-        var okButton = new MaterialButton
-        {
-            Text = "追加",
-            Location = new Point(180, 90),
-            Width = 80,
-            DialogResult = DialogResult.OK,
-        };
-        var cancelButton = new MaterialButton
-        {
-            Text = "キャンセル",
-            Location = new Point(260, 90),
-            Width = 80,
-            DialogResult = DialogResult.Cancel,
-        };
+        var okButton = UiButtonFactory.CreatePrimary("追加", new Point(180, 90), 80);
+        okButton.DialogResult = DialogResult.OK;
+
+        var cancelButton = UiButtonFactory.CreateSecondary("キャンセル", new Point(260, 90), 80);
+        cancelButton.DialogResult = DialogResult.Cancel;
 
         Controls.Add(label);
         Controls.Add(_nameTextBox);

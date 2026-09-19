@@ -20,6 +20,7 @@ public class AddTitleDialog : Form
         MaximizeBox = false;
         MinimizeBox = false;
         ClientSize = new Size(360, 140);
+        Font = new Font(FlowerLauncher.UiFonts.FamilyName, 9f);
 
         var label = new Label
         {

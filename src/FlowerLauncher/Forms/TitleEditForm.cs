@@ -27,6 +27,7 @@ public class TitleEditForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         ClientSize = new Size(560, 420);
+        Font = new Font(FlowerLauncher.UiFonts.FamilyName, 9f);
 
         _rowsPanel = new FlowLayoutPanel
         {

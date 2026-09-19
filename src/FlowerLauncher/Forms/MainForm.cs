@@ -16,6 +16,7 @@ public partial class MainForm : MaterialForm
     private LauncherSettings _settings = new();
     private LaunchOrchestrator? _orchestrator;
     private bool _isInitializing = true;
+    private readonly Dictionary<string, Icon?> _iconCache = new();
 
     public MainForm()
     {
@@ -280,23 +281,66 @@ public partial class MainForm : MaterialForm
         }
 
         var accentColor = Color.FromArgb(0x7A, 0x1F, 0x4B);
-        var circleRect = new Rectangle(e.Bounds.Left + 10, e.Bounds.Top + e.Bounds.Height / 2 - 7, 14, 14);
-        using (var circlePen = new Pen(selected ? accentColor : Color.Gray, 2))
-        {
-            e.Graphics.DrawEllipse(circlePen, circleRect);
-        }
+
+        // 選択中は左端にアクセントカラーのバーを表示する(選択インジケーター)
         if (selected)
         {
-            using var circleBrush = new SolidBrush(accentColor);
-            e.Graphics.FillEllipse(circleBrush, Rectangle.Inflate(circleRect, -3, -3));
+            using var accentBrush = new SolidBrush(accentColor);
+            e.Graphics.FillRectangle(accentBrush, e.Bounds.Left, e.Bounds.Top, 4, e.Bounds.Height);
         }
 
-        var textRect = new Rectangle(e.Bounds.Left + 34, e.Bounds.Top, e.Bounds.Width - 40, e.Bounds.Height);
-        using var textBrush = new SolidBrush(Color.FromArgb(0x2B, 0x2B, 0x2B));
-        using var font = new Font("Yu Gothic UI", 11f, FontStyle.Bold);
-        var stringFormat = new StringFormat { LineAlignment = StringAlignment.Center };
-        e.Graphics.DrawString(title.Name, font, textBrush, textRect, stringFormat);
+        const int iconSize = 28;
+        var iconRect = new Rectangle(
+            e.Bounds.Left + 14, e.Bounds.Top + (e.Bounds.Height - iconSize) / 2, iconSize, iconSize);
+        var icon = GetIconForExePath(title.ExePath);
+        if (icon is not null)
+        {
+            e.Graphics.DrawIcon(icon, iconRect);
+        }
+
+        var textLeft = iconRect.Right + 10;
+        var textWidth = e.Bounds.Width - (textLeft - e.Bounds.Left) - 10;
+
+        var nameRect = new Rectangle(textLeft, e.Bounds.Top + 6, textWidth, e.Bounds.Height / 2);
+        using var nameBrush = new SolidBrush(Color.FromArgb(0x2B, 0x2B, 0x2B));
+        using var nameFont = new Font(UiFonts.FamilyName, 10.5f, FontStyle.Bold);
+        var nameFormat = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
+        e.Graphics.DrawString(title.Name, nameFont, nameBrush, nameRect, nameFormat);
+
+        var pathRect = new Rectangle(textLeft, e.Bounds.Top + e.Bounds.Height / 2, textWidth, e.Bounds.Height / 2 - 4);
+        using var pathBrush = new SolidBrush(Color.Gray);
+        using var pathFont = new Font(UiFonts.FamilyName, 8f);
+        var pathFormat = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisPath };
+        e.Graphics.DrawString(title.ExePath, pathFont, pathBrush, pathRect, pathFormat);
 
         e.DrawFocusRectangle();
+    }
+
+    /// <summary>
+    /// 実行ファイルからアイコンを抽出しキャッシュする。取得できない場合はnullを返す
+    /// (タイトルリストにはアイコンなしで表示される)。
+    /// </summary>
+    private Icon? GetIconForExePath(string exePath)
+    {
+        if (_iconCache.TryGetValue(exePath, out var cached))
+        {
+            return cached;
+        }
+
+        Icon? icon = null;
+        try
+        {
+            if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+            {
+                icon = Icon.ExtractAssociatedIcon(exePath);
+            }
+        }
+        catch
+        {
+            // アイコン抽出に失敗しても致命的ではないため、アイコンなしで表示する
+        }
+
+        _iconCache[exePath] = icon;
+        return icon;
     }
 }

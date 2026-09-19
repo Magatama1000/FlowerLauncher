@@ -12,8 +12,7 @@ partial class MainForm
     private RadioButton borderlessRadioButton = null!;
     private ComboBox displayComboBox = null!;
     private MaterialButton launchButton = null!;
-    private MaterialButton minimizeButton = null!;
-    private MaterialButton restoreButton = null!;
+    private MaterialButton minimizeRestoreButton = null!;
     private TextBox logTextBox = null!;
     private Label displayLabel = null!;
 
@@ -57,21 +56,14 @@ partial class MainForm
         launchButton = new MaterialButton { Text = "起動", Location = new Point(20, 175), Width = 120 };
         launchButton.Click += OnLaunchClick;
 
-        minimizeButton = new MaterialButton
+        minimizeRestoreButton = new MaterialButton
         {
             Text = "最小化(デスクトップ解像度へ)",
             Location = new Point(150, 175),
-            Width = 220,
+            Width = 280,
+            Enabled = false, // 起動前は操作対象がないためグレーアウト
         };
-        minimizeButton.Click += OnMinimizeClick;
-
-        restoreButton = new MaterialButton
-        {
-            Text = "復元",
-            Location = new Point(380, 175),
-            Width = 100,
-        };
-        restoreButton.Click += OnRestoreClick;
+        minimizeRestoreButton.Click += OnMinimizeRestoreClick;
 
         logTextBox = new TextBox
         {
@@ -89,8 +81,7 @@ partial class MainForm
         Controls.Add(displayLabel);
         Controls.Add(displayComboBox);
         Controls.Add(launchButton);
-        Controls.Add(minimizeButton);
-        Controls.Add(restoreButton);
+        Controls.Add(minimizeRestoreButton);
         Controls.Add(logTextBox);
 
         AutoScaleMode = AutoScaleMode.Dpi;

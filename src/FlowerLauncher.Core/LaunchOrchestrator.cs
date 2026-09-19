@@ -31,6 +31,7 @@ public sealed class LaunchOrchestrator : IDisposable
     private DisplayInfo? _display;
     private string? _originalDeviceName;
     private Size _lastClientSize;
+    private Size? _originalClientSize;
     private bool _resolutionChanged;
 
     // 初回のウィンドウモード検知・適用が完了したかどうか。
@@ -47,6 +48,19 @@ public sealed class LaunchOrchestrator : IDisposable
 
     /// <summary>「一時的にデスクトップ解像度へ戻す」が現在有効かどうか。</summary>
     public bool IsTemporarilyRestoredToDesktop => _isTemporarilyRestoredToDesktop;
+
+    /// <summary>IsTemporarilyRestoredToDesktopが変化したときに発火する(UIのボタン表示切替用)。</summary>
+    public event EventHandler<bool>? TemporaryDesktopStateChanged;
+
+    private void SetTemporarilyRestored(bool value)
+    {
+        if (_isTemporarilyRestoredToDesktop == value)
+        {
+            return;
+        }
+        _isTemporarilyRestoredToDesktop = value;
+        TemporaryDesktopStateChanged?.Invoke(this, value);
+    }
 
     /// <summary>
     /// ウィンドウモード検知から実際の処理実行までの待機時間。
@@ -182,7 +196,7 @@ public sealed class LaunchOrchestrator : IDisposable
                 return; // 既に処理済み
             }
             RestoreResolutionIfChanged();
-            _isTemporarilyRestoredToDesktop = true;
+            SetTemporarilyRestored(true);
             Report("最小化を検知し、一時的にデスクトップ解像度へ戻しました。");
         }
         else
@@ -191,7 +205,7 @@ public sealed class LaunchOrchestrator : IDisposable
             {
                 return; // 既に処理済み、またはそもそも解像度変更なし
             }
-            _isTemporarilyRestoredToDesktop = false;
+            SetTemporarilyRestored(false);
             ApplyCurrentMode(_targetHwnd);
             Report("復元を検知し、ゲームの解像度に戻しました。");
         }
@@ -263,8 +277,16 @@ public sealed class LaunchOrchestrator : IDisposable
 
     private void ApplyCurrentMode(nint hwnd)
     {
-        User32.GetClientRect(hwnd, out var clientRect);
-        _lastClientSize = new Size(clientRect.Width, clientRect.Height);
+        // クライアント領域のサイズは初回検知時のみ実測し、以降は使い回す。
+        // 一部のタイトルは解像度変更(特に最小化中の一時復元)を検知すると
+        // 自分自身のクライアント領域をデスクトップ解像度に合わせて自己リサイズしてしまい、
+        // 復元のたびに測り直すと誤ったサイズ(=デスクトップ解像度)を拾ってしまうため。
+        if (_originalClientSize is null)
+        {
+            User32.GetClientRect(hwnd, out var clientRect);
+            _originalClientSize = new Size(clientRect.Width, clientRect.Height);
+        }
+        _lastClientSize = _originalClientSize.Value;
 
         if (CurrentMode == LaunchMode.Windowed)
         {
@@ -336,7 +358,10 @@ public sealed class LaunchOrchestrator : IDisposable
             _windowMonitor?.Stop();
             _borderlessController.Remove();
             RestoreResolutionIfChanged();
-            _isTemporarilyRestoredToDesktop = false;
+            SetTemporarilyRestored(false);
+            _originalClientSize = null;
+            _hasAppliedOnce = false;
+            _targetHwnd = 0;
 
             Report("プロセスが終了しました。");
             ProcessExited?.Invoke(this, EventArgs.Empty);

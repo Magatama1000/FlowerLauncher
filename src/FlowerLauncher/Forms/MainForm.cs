@@ -104,9 +104,15 @@ public partial class MainForm : MaterialForm
 
         _orchestrator = new LaunchOrchestrator();
         _orchestrator.StatusChanged += (_, message) => AppendLog(message);
+        _orchestrator.TemporaryDesktopStateChanged += (_, isRestored) =>
+        {
+            minimizeRestoreButton.Text = isRestored ? "復元" : "最小化(デスクトップ解像度へ)";
+        };
         _orchestrator.ProcessExited += (_, _) =>
         {
             launchButton.Text = "起動";
+            minimizeRestoreButton.Enabled = false;
+            minimizeRestoreButton.Text = "最小化(デスクトップ解像度へ)";
             _orchestrator?.Dispose();
             _orchestrator = null;
         };
@@ -115,6 +121,7 @@ public partial class MainForm : MaterialForm
         {
             _orchestrator.Launch(exePath, mode, display);
             launchButton.Text = "終了待機中...";
+            minimizeRestoreButton.Enabled = true;
         }
         catch (Exception ex)
         {
@@ -160,23 +167,21 @@ public partial class MainForm : MaterialForm
         }
     }
 
-    private void OnMinimizeClick(object? sender, EventArgs e)
+    private void OnMinimizeRestoreClick(object? sender, EventArgs e)
     {
         if (_orchestrator is not { IsRunning: true })
         {
             AppendLog("ゲームが起動していません。");
             return;
         }
-        _orchestrator.MinimizeGame();
-    }
 
-    private void OnRestoreClick(object? sender, EventArgs e)
-    {
-        if (_orchestrator is not { IsRunning: true })
+        if (_orchestrator.IsTemporarilyRestoredToDesktop)
         {
-            AppendLog("ゲームが起動していません。");
-            return;
+            _orchestrator.RestoreGame();
         }
-        _orchestrator.RestoreGame();
+        else
+        {
+            _orchestrator.MinimizeGame();
+        }
     }
 }

@@ -6,15 +6,19 @@ partial class MainForm
 {
     private System.ComponentModel.IContainer components = null!;
 
-    private TextBox exePathTextBox = null!;
-    private MaterialButton browseButton = null!;
+    private Label titleSectionLabel = null!;
+    private ListBox titleListBox = null!;
+    private MaterialButton addButton = null!;
+    private MaterialButton editButton = null!;
+
     private RadioButton windowedRadioButton = null!;
     private RadioButton borderlessRadioButton = null!;
+    private Label displayLabel = null!;
     private ComboBox displayComboBox = null!;
+
     private MaterialButton launchButton = null!;
     private MaterialButton minimizeRestoreButton = null!;
-    private TextBox logTextBox = null!;
-    private Label displayLabel = null!;
+    private Label statusLabel = null!;
 
     protected override void Dispose(bool disposing)
     {
@@ -29,63 +33,85 @@ partial class MainForm
     {
         components = new System.ComponentModel.Container();
 
-        exePathTextBox = new TextBox { Location = new Point(20, 70), Width = 400 };
-        browseButton = new MaterialButton { Text = "参照", Location = new Point(430, 66), Width = 90 };
-        browseButton.Click += OnBrowseClick;
+        titleSectionLabel = new Label
+        {
+            Text = "タイトル選択",
+            Location = new Point(20, 90),
+            AutoSize = true,
+            Font = new Font(Font.FontFamily, 10f, FontStyle.Bold),
+        };
 
-        windowedRadioButton = new RadioButton { Text = "ウィンドウ", Location = new Point(20, 110) };
-        borderlessRadioButton = new RadioButton { Text = "ボーダーレス", Location = new Point(20, 135), Checked = true };
+        titleListBox = new ListBox
+        {
+            Location = new Point(20, 112),
+            Size = new Size(500, 140),
+            DrawMode = DrawMode.OwnerDrawFixed,
+            ItemHeight = 36,
+            BorderStyle = BorderStyle.FixedSingle,
+            IntegralHeight = false,
+        };
+        titleListBox.DrawItem += OnDrawTitleItem;
+
+        addButton = new MaterialButton { Text = "＋追加", Location = new Point(20, 258), Width = 100 };
+        addButton.Click += OnAddClick;
+
+        editButton = new MaterialButton { Text = "✎編集", Location = new Point(130, 258), Width = 100 };
+        editButton.Click += OnEditClick;
+
+        windowedRadioButton = new RadioButton { Text = "ウィンドウ", Location = new Point(20, 300) };
+        borderlessRadioButton = new RadioButton { Text = "ボーダーレス", Location = new Point(20, 325), Checked = true };
         windowedRadioButton.CheckedChanged += OnModeChanged;
         borderlessRadioButton.CheckedChanged += OnModeChanged;
 
         displayLabel = new Label
         {
             Text = "ボーダーレス時のモニター選択",
-            Location = new Point(180, 118),
+            Location = new Point(180, 303),
             AutoSize = true,
         };
 
         displayComboBox = new ComboBox
         {
-            Location = new Point(180, 135),
+            Location = new Point(180, 320),
             Width = 250,
             DropDownStyle = ComboBoxStyle.DropDownList,
         };
         displayComboBox.SelectedIndexChanged += OnDisplaySelectionChanged;
 
-        launchButton = new MaterialButton { Text = "起動", Location = new Point(20, 175), Width = 120 };
+        launchButton = new MaterialButton { Text = "起動", Location = new Point(20, 365), Width = 120 };
         launchButton.Click += OnLaunchClick;
 
         minimizeRestoreButton = new MaterialButton
         {
             Text = "最小化(デスクトップ解像度へ)",
-            Location = new Point(150, 175),
+            Location = new Point(150, 365),
             Width = 280,
-            Enabled = false, // 起動前は操作対象がないためグレーアウト
+            Enabled = false,
         };
         minimizeRestoreButton.Click += OnMinimizeRestoreClick;
 
-        logTextBox = new TextBox
+        statusLabel = new Label
         {
-            Location = new Point(20, 220),
-            Size = new Size(500, 160),
-            Multiline = true,
-            ReadOnly = true,
-            ScrollBars = ScrollBars.Vertical,
+            Location = new Point(20, 415),
+            Size = new Size(500, 24),
+            AutoEllipsis = true,
+            ForeColor = Color.DimGray,
         };
 
-        Controls.Add(exePathTextBox);
-        Controls.Add(browseButton);
+        Controls.Add(titleSectionLabel);
+        Controls.Add(titleListBox);
+        Controls.Add(addButton);
+        Controls.Add(editButton);
         Controls.Add(windowedRadioButton);
         Controls.Add(borderlessRadioButton);
         Controls.Add(displayLabel);
         Controls.Add(displayComboBox);
         Controls.Add(launchButton);
         Controls.Add(minimizeRestoreButton);
-        Controls.Add(logTextBox);
+        Controls.Add(statusLabel);
 
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(560, 420);
-        Text = "Flower Launcher (仮UI - 動作確認用)";
+        ClientSize = new Size(560, 460);
+        Text = "Flower Launcher";
     }
 }

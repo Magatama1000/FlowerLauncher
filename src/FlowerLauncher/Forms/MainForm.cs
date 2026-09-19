@@ -6,16 +6,16 @@ using MaterialSkin.Controls;
 namespace FlowerLauncher.Forms;
 
 /// <summary>
-/// 動作確認用の仮UI。
-/// exeパスの直接入力・モード選択・起動ボタンのみのシンプルな構成で、
-/// LaunchOrchestratorの配線(検知→解像度選定→ボーダーレス化)を先に確認する。
-/// 本UI(タイトル一覧・追加/編集ダイアログ等)は別途実装する。
+/// メイン画面。タイトル一覧・追加/編集・起動モード・ディスプレイ選択・起動ボタンを配置する。
 /// </summary>
 public partial class MainForm : MaterialForm
 {
     private readonly MaterialSkinManager _materialSkinManager;
     private readonly DisplayManager _displayManager = new();
+    private readonly SettingsStore _settingsStore = new();
+    private LauncherSettings _settings = new();
     private LaunchOrchestrator? _orchestrator;
+    private bool _isInitializing = true;
 
     public MainForm()
     {
@@ -30,7 +30,55 @@ public partial class MainForm : MaterialForm
 
         FormClosing += OnFormClosing;
 
+        LoadSettings();
         LoadDisplays();
+
+        _isInitializing = false;
+    }
+
+    private void LoadSettings()
+    {
+        _settings = _settingsStore.Load();
+
+        windowedRadioButton.Checked = _settings.LauncherSettingsOptions.Mode == LaunchMode.Windowed;
+        borderlessRadioButton.Checked = _settings.LauncherSettingsOptions.Mode == LaunchMode.Borderless;
+
+        RefreshTitleList();
+    }
+
+    private void SaveSettings() => _settingsStore.Save(_settings);
+
+    private void RefreshTitleList()
+    {
+        var selectedId = (titleListBox.SelectedItem as GameTitle)?.Id;
+
+        titleListBox.DataSource = null;
+        titleListBox.DataSource = _settings.Titles;
+        titleListBox.DisplayMember = nameof(GameTitle.Name);
+
+        if (selectedId is not null)
+        {
+            var index = _settings.Titles.FindIndex(t => t.Id == selectedId);
+            titleListBox.SelectedIndex = index >= 0 ? index : (_settings.Titles.Count > 0 ? 0 : -1);
+        }
+        else if (_settings.Titles.Count > 0)
+        {
+            titleListBox.SelectedIndex = 0;
+        }
+    }
+
+    private void LoadDisplays()
+    {
+        displayComboBox.Items.Clear();
+        foreach (var display in _displayManager.GetDisplays())
+        {
+            displayComboBox.Items.Add($"{display.Index + 1} {display.DeviceString}");
+        }
+
+        var savedIndex = _settings.LauncherSettingsOptions.DisplayIndex;
+        displayComboBox.SelectedIndex = savedIndex >= 0 && savedIndex < displayComboBox.Items.Count
+            ? savedIndex
+            : (displayComboBox.Items.Count > 0 ? 0 : -1);
     }
 
     /// <summary>
@@ -58,31 +106,58 @@ public partial class MainForm : MaterialForm
         }
     }
 
-    private void LoadDisplays()
+    private void OnAddClick(object? sender, EventArgs e)
     {
-        displayComboBox.Items.Clear();
-        foreach (var display in _displayManager.GetDisplays())
+        using var dialog = new OpenFileDialog { Filter = "実行ファイル (*.exe)|*.exe" };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
         {
-            displayComboBox.Items.Add($"{display.Index + 1} {display.DeviceString}");
+            return;
         }
-        if (displayComboBox.Items.Count > 0)
+
+        var initialName = Path.GetFileName(Path.GetDirectoryName(dialog.FileName)) ?? string.Empty;
+        using var nameDialog = new AddTitleDialog(initialName);
+        if (nameDialog.ShowDialog(this) != DialogResult.OK)
         {
-            displayComboBox.SelectedIndex = 0;
+            return;
         }
+
+        var newTitle = new GameTitle { Name = nameDialog.TitleName, ExePath = dialog.FileName };
+        _settings.Titles.Add(newTitle);
+        SaveSettings();
+        RefreshTitleList();
+        titleListBox.SelectedItem = newTitle;
+    }
+
+    private void OnEditClick(object? sender, EventArgs e)
+    {
+        using var editForm = new TitleEditForm(_settings.Titles);
+        if (editForm.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        _settings.Titles = editForm.Titles;
+        SaveSettings();
+        RefreshTitleList();
     }
 
     private void OnLaunchClick(object? sender, EventArgs e)
     {
         if (_orchestrator is { IsRunning: true })
         {
-            AppendLog("既に起動中です。");
+            SetStatus("既に起動中です。");
             return;
         }
 
-        var exePath = exePathTextBox.Text.Trim();
-        if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
+        if (titleListBox.SelectedItem is not GameTitle selectedTitle)
         {
-            AppendLog("実行ファイルのパスが不正です。");
+            SetStatus("タイトルを選択してください。");
+            return;
+        }
+
+        if (string.IsNullOrEmpty(selectedTitle.ExePath) || !File.Exists(selectedTitle.ExePath))
+        {
+            SetStatus("実行ファイルが見つかりません。編集画面でパスを確認してください。");
             return;
         }
 
@@ -98,12 +173,12 @@ public partial class MainForm : MaterialForm
 
         if (mode == LaunchMode.Borderless && display is null)
         {
-            AppendLog("ディスプレイを選択してください。");
+            SetStatus("ディスプレイを選択してください。");
             return;
         }
 
         _orchestrator = new LaunchOrchestrator();
-        _orchestrator.StatusChanged += (_, message) => AppendLog(message);
+        _orchestrator.StatusChanged += (_, message) => SetStatus(message);
         _orchestrator.TemporaryDesktopStateChanged += (_, isRestored) =>
         {
             minimizeRestoreButton.Text = isRestored ? "復元" : "最小化(デスクトップ解像度へ)";
@@ -119,13 +194,13 @@ public partial class MainForm : MaterialForm
 
         try
         {
-            _orchestrator.Launch(exePath, mode, display);
+            _orchestrator.Launch(selectedTitle.ExePath, mode, display);
             launchButton.Text = "終了待機中...";
             minimizeRestoreButton.Enabled = true;
         }
         catch (Exception ex)
         {
-            AppendLog($"起動に失敗しました: {ex.Message}");
+            SetStatus($"起動に失敗しました: {ex.Message}");
         }
     }
 
@@ -133,8 +208,13 @@ public partial class MainForm : MaterialForm
     {
         var mode = borderlessRadioButton.Checked ? LaunchMode.Borderless : LaunchMode.Windowed;
 
-        // ディスプレイ選択は常に変更可能にする(ボーダーレス時のみ使用されるが、
-        // 事前に選んでおいたり、稼働中に切り替えたりできるようにするため)
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        _settings.LauncherSettingsOptions.Mode = mode;
+        SaveSettings();
 
         // 起動中の場合は即座にモード切替を反映する
         _orchestrator?.SwitchMode(mode);
@@ -142,28 +222,20 @@ public partial class MainForm : MaterialForm
 
     private void OnDisplaySelectionChanged(object? sender, EventArgs e)
     {
-        var displays = _displayManager.GetDisplays();
         var selectedIndex = displayComboBox.SelectedIndex;
+
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        _settings.LauncherSettingsOptions.DisplayIndex = selectedIndex;
+        SaveSettings();
+
+        var displays = _displayManager.GetDisplays();
         if (selectedIndex >= 0 && selectedIndex < displays.Count)
         {
             _orchestrator?.SetDisplay(displays[selectedIndex]);
-        }
-    }
-
-    private void AppendLog(string message)
-    {
-        logTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
-    }
-
-    private void OnBrowseClick(object? sender, EventArgs e)
-    {
-        using var dialog = new OpenFileDialog
-        {
-            Filter = "実行ファイル (*.exe)|*.exe",
-        };
-        if (dialog.ShowDialog(this) == DialogResult.OK)
-        {
-            exePathTextBox.Text = dialog.FileName;
         }
     }
 
@@ -171,7 +243,7 @@ public partial class MainForm : MaterialForm
     {
         if (_orchestrator is not { IsRunning: true })
         {
-            AppendLog("ゲームが起動していません。");
+            SetStatus("ゲームが起動していません。");
             return;
         }
 
@@ -183,5 +255,48 @@ public partial class MainForm : MaterialForm
         {
             _orchestrator.MinimizeGame();
         }
+    }
+
+    private void SetStatus(string message)
+    {
+        statusLabel.Text = $"[{DateTime.Now:HH:mm:ss}] {message}";
+    }
+
+    private void OnDrawTitleItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= _settings.Titles.Count)
+        {
+            e.DrawBackground();
+            return;
+        }
+
+        var title = _settings.Titles[e.Index];
+        var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+
+        var bgColor = selected ? Color.FromArgb(0xF9, 0xD8, 0xCC) : Color.White;
+        using (var bgBrush = new SolidBrush(bgColor))
+        {
+            e.Graphics.FillRectangle(bgBrush, e.Bounds);
+        }
+
+        var accentColor = Color.FromArgb(0x7A, 0x1F, 0x4B);
+        var circleRect = new Rectangle(e.Bounds.Left + 10, e.Bounds.Top + e.Bounds.Height / 2 - 7, 14, 14);
+        using (var circlePen = new Pen(selected ? accentColor : Color.Gray, 2))
+        {
+            e.Graphics.DrawEllipse(circlePen, circleRect);
+        }
+        if (selected)
+        {
+            using var circleBrush = new SolidBrush(accentColor);
+            e.Graphics.FillEllipse(circleBrush, Rectangle.Inflate(circleRect, -3, -3));
+        }
+
+        var textRect = new Rectangle(e.Bounds.Left + 34, e.Bounds.Top, e.Bounds.Width - 40, e.Bounds.Height);
+        using var textBrush = new SolidBrush(Color.FromArgb(0x2B, 0x2B, 0x2B));
+        using var font = new Font("Yu Gothic UI", 11f, FontStyle.Bold);
+        var stringFormat = new StringFormat { LineAlignment = StringAlignment.Center };
+        e.Graphics.DrawString(title.Name, font, textBrush, textRect, stringFormat);
+
+        e.DrawFocusRectangle();
     }
 }

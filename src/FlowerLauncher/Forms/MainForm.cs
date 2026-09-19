@@ -107,7 +107,6 @@ public partial class MainForm : MaterialForm
         _orchestrator.ProcessExited += (_, _) =>
         {
             launchButton.Text = "起動";
-            temporaryResolutionButton.Text = "一時的にデスクトップ解像度に戻す";
             _orchestrator?.Dispose();
             _orchestrator = null;
         };
@@ -161,17 +160,23 @@ public partial class MainForm : MaterialForm
         }
     }
 
-    private void OnTemporaryDesktopResolutionClick(object? sender, EventArgs e)
+    private void OnMinimizeClick(object? sender, EventArgs e)
     {
         if (_orchestrator is not { IsRunning: true })
         {
             AppendLog("ゲームが起動していません。");
             return;
         }
+        _orchestrator.MinimizeGame();
+    }
 
-        _orchestrator.ToggleTemporaryDesktopResolution();
-        temporaryResolutionButton.Text = _orchestrator.IsTemporarilyRestoredToDesktop
-            ? "ゲームに戻す"
-            : "一時的にデスクトップ解像度に戻す";
+    private void OnRestoreClick(object? sender, EventArgs e)
+    {
+        if (_orchestrator is not { IsRunning: true })
+        {
+            AppendLog("ゲームが起動していません。");
+            return;
+        }
+        _orchestrator.RestoreGame();
     }
 }

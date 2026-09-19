@@ -24,11 +24,19 @@ public sealed class ZOrderKeeper : IDisposable
 
     private nint _foregroundHook;
     private nint _locationHook;
+    private nint _minimizeHook;
 
     // デリゲートはアンマネージド側から参照され続けるため、GCされないようフィールドで保持する
     private readonly User32.WinEventDelegate _callback;
 
     private System.Windows.Forms.Timer? _fallbackTimer;
+
+    /// <summary>
+    /// 対象ウィンドウが最小化された/復元されたときに発火する(true=最小化, false=復元)。
+    /// 最小化はユーザーの明示的な操作(最小化ボタン・タスクバークリック・Win+D等)であり、
+    /// フォーカス移動(Alt+Tab等)より頻度がはるかに低く安定して検知できる。
+    /// </summary>
+    public event EventHandler<bool>? MinimizedStateChanged;
 
     /// <summary>
     /// ゲームが表示されているディスプレイの範囲。稼働中にディスプレイが切り替わった場合、
@@ -54,6 +62,11 @@ public sealed class ZOrderKeeper : IDisposable
             Constants.EVENT_OBJECT_LOCATIONCHANGE, Constants.EVENT_OBJECT_LOCATIONCHANGE,
             0, _callback, 0, 0, Constants.WINEVENT_OUTOFCONTEXT);
 
+        // EVENT_SYSTEM_MINIMIZESTART(0x16)〜MINIMIZEEND(0x17)は連続した値なので1回のフックで両方拾える
+        _minimizeHook = User32.SetWinEventHook(
+            Constants.EVENT_SYSTEM_MINIMIZESTART, Constants.EVENT_SYSTEM_MINIMIZEEND,
+            0, _callback, 0, 0, Constants.WINEVENT_OUTOFCONTEXT);
+
         // フック取りこぼし時の保険として、1秒間隔で低頻度補正を行う。
         // System.Windows.Forms.Timer は Tick イベントがUIスレッドのメッセージループ経由で
         // 発火するため、Form操作を安全に行える(System.Threading.Timerだとスレッドプール上で
@@ -67,6 +80,17 @@ public sealed class ZOrderKeeper : IDisposable
         nint hWinEventHook, uint eventType, nint hwnd,
         int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
     {
+        // 最小化/復元イベントは対象ウィンドウ自身のものだけに反応する
+        if (eventType is Constants.EVENT_SYSTEM_MINIMIZESTART or Constants.EVENT_SYSTEM_MINIMIZEEND)
+        {
+            if (hwnd == _targetHwnd)
+            {
+                MinimizedStateChanged?.Invoke(this, eventType == Constants.EVENT_SYSTEM_MINIMIZESTART);
+                SyncZOrder();
+            }
+            return;
+        }
+
         // 対象ウィンドウ、または対象ウィンドウに関係するイベントのみ処理する。
         // LOCATIONCHANGEは対象ウィンドウ自身のものだけに絞る(他ウィンドウの移動で毎回反応しないように)。
         if (hwnd != _targetHwnd && eventType == Constants.EVENT_OBJECT_LOCATIONCHANGE)
@@ -165,6 +189,12 @@ public sealed class ZOrderKeeper : IDisposable
         {
             User32.UnhookWinEvent(_locationHook);
             _locationHook = 0;
+        }
+
+        if (_minimizeHook != 0)
+        {
+            User32.UnhookWinEvent(_minimizeHook);
+            _minimizeHook = 0;
         }
     }
 }

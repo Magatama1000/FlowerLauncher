@@ -13,6 +13,13 @@ public sealed class LaunchOrchestrator : IDisposable
     private readonly DisplayManager _displayManager = new();
     private readonly BorderlessController _borderlessController = new();
 
+    public LaunchOrchestrator()
+    {
+        // 最小化はユーザーの明示的な操作であり、フォーカス移動より安定して検知できるため、
+        // 検知したら自動的に一時的なデスクトップ解像度への復元/ゲーム解像度への復帰を行う。
+        _borderlessController.MinimizedStateChanged += OnMinimizedStateChanged;
+    }
+
     // Form生成やSetWinEventHookはUIスレッド(メッセージループを持つスレッド)で行う必要があるため、
     // LaunchOrchestratorはUIスレッドで生成される前提でSynchronizationContextを保持する。
     private readonly SynchronizationContext _uiContext =
@@ -124,32 +131,69 @@ public sealed class LaunchOrchestrator : IDisposable
     }
 
     /// <summary>
-    /// ゲームを最小化し、一時的にディスプレイ解像度をデスクトップの既定値へ戻す/戻すのを取り消す。
-    /// ボーダーレスモードで解像度を変更している場合のみ意味を持つ。
-    /// 自動化(最小化検知による自動切替)ではなく、手動トグルとしているのは、
-    /// 通常のAlt+Tab等のたびに解像度が切り替わってちらつくのを避けるため。
+    /// ゲームを最小化する。ボーダーレス化でWS_MINIMIZEBOXを除去しているため、
+    /// ゲーム自身の最小化ボタンからは操作できない。そのためUIから明示的に呼び出す。
+    /// 実際の解像度復元は、この呼び出しによって発火するMinimizedStateChanged
+    /// (自動検知)側が行うため、ここではShowWindowを呼ぶだけでよい。
     /// </summary>
-    public void ToggleTemporaryDesktopResolution()
+    public void MinimizeGame()
     {
-        if (!_hasAppliedOnce || _targetHwnd == 0 || CurrentMode != LaunchMode.Borderless)
+        if (!_hasAppliedOnce || _targetHwnd == 0)
         {
-            Report("この操作はボーダーレスモードで稼働中のみ使用できます。");
             return;
         }
 
-        if (!_isTemporarilyRestoredToDesktop)
+        User32.ShowWindow(_targetHwnd, Constants.SW_MINIMIZE);
+    }
+
+    /// <summary>
+    /// 最小化中のゲームを復元する。自動検知(MinimizedStateChanged)でも復元されるが、
+    /// 何らかの理由で自動検知が働かない場合の手動手段としても使えるようにする。
+    /// </summary>
+    public void RestoreGame()
+    {
+        if (!_hasAppliedOnce || _targetHwnd == 0)
         {
-            User32.ShowWindow(_targetHwnd, Constants.SW_MINIMIZE);
+            return;
+        }
+
+        User32.ShowWindow(_targetHwnd, Constants.SW_RESTORE);
+    }
+
+    /// <summary>
+    /// ゲームの最小化/復元を検知して、一時的にディスプレイ解像度をデスクトップの既定値へ
+    /// 戻す/ゲームの解像度に戻す。ボーダーレスモードで解像度を変更している場合のみ動作する。
+    ///
+    /// 最小化はユーザーの明示的な操作(最小化ボタン・タスクバークリック・Win+D等)であり、
+    /// フォーカス移動(Alt+Tab等)よりはるかに頻度が低いため、自動検知でも
+    /// ちらつき等の問題なく安定して動作する。
+    /// </summary>
+    private void OnMinimizedStateChanged(object? sender, bool isMinimized)
+    {
+        if (!_hasAppliedOnce || _targetHwnd == 0 || CurrentMode != LaunchMode.Borderless)
+        {
+            return;
+        }
+
+        if (isMinimized)
+        {
+            if (_isTemporarilyRestoredToDesktop)
+            {
+                return; // 既に処理済み
+            }
             RestoreResolutionIfChanged();
             _isTemporarilyRestoredToDesktop = true;
-            Report("一時的にデスクトップ解像度へ戻しました。");
+            Report("最小化を検知し、一時的にデスクトップ解像度へ戻しました。");
         }
         else
         {
-            User32.ShowWindow(_targetHwnd, Constants.SW_RESTORE);
+            if (!_isTemporarilyRestoredToDesktop)
+            {
+                return; // 既に処理済み、またはそもそも解像度変更なし
+            }
             _isTemporarilyRestoredToDesktop = false;
             ApplyCurrentMode(_targetHwnd);
-            Report("ゲームの解像度に戻しました。");
+            Report("復元を検知し、ゲームの解像度に戻しました。");
         }
     }
 

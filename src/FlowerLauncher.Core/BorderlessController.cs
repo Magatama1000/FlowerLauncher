@@ -23,6 +23,9 @@ public sealed class BorderlessController : IDisposable
     private BlackBackgroundWindow? _blackWindow;
     private ZOrderKeeper? _zOrderKeeper;
 
+    /// <summary>対象ウィンドウが最小化/復元されたときに発火する(true=最小化, false=復元)。</summary>
+    public event EventHandler<bool>? MinimizedStateChanged;
+
     /// <summary>
     /// ボーダーレス化を適用する。
     /// </summary>
@@ -60,6 +63,7 @@ public sealed class BorderlessController : IDisposable
         UpdateLayout(displayBounds, clientSize, targetResolutionSize);
 
         _zOrderKeeper = new ZOrderKeeper(_targetHwnd, displayBounds, () => _blackWindow?.Handle ?? 0);
+        _zOrderKeeper.MinimizedStateChanged += (s, isMinimized) => MinimizedStateChanged?.Invoke(this, isMinimized);
         _zOrderKeeper.Start();
 
         _isApplied = true;

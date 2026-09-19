@@ -35,6 +35,12 @@ public sealed class LaunchOrchestrator : IDisposable
 
     private CancellationTokenSource? _transitionDelayCts;
 
+    // 「一時的にデスクトップ解像度へ戻す」がオン(ゲーム最小化+解像度復元中)かどうか
+    private bool _isTemporarilyRestoredToDesktop;
+
+    /// <summary>「一時的にデスクトップ解像度へ戻す」が現在有効かどうか。</summary>
+    public bool IsTemporarilyRestoredToDesktop => _isTemporarilyRestoredToDesktop;
+
     /// <summary>
     /// ウィンドウモード検知から実際の処理実行までの待機時間。
     /// 古いタイトルとの互換性のため、検知直後ではなく少し間を置いて実行する。
@@ -115,6 +121,36 @@ public sealed class LaunchOrchestrator : IDisposable
         }
 
         ApplyCurrentMode(_targetHwnd);
+    }
+
+    /// <summary>
+    /// ゲームを最小化し、一時的にディスプレイ解像度をデスクトップの既定値へ戻す/戻すのを取り消す。
+    /// ボーダーレスモードで解像度を変更している場合のみ意味を持つ。
+    /// 自動化(最小化検知による自動切替)ではなく、手動トグルとしているのは、
+    /// 通常のAlt+Tab等のたびに解像度が切り替わってちらつくのを避けるため。
+    /// </summary>
+    public void ToggleTemporaryDesktopResolution()
+    {
+        if (!_hasAppliedOnce || _targetHwnd == 0 || CurrentMode != LaunchMode.Borderless)
+        {
+            Report("この操作はボーダーレスモードで稼働中のみ使用できます。");
+            return;
+        }
+
+        if (!_isTemporarilyRestoredToDesktop)
+        {
+            User32.ShowWindow(_targetHwnd, Constants.SW_MINIMIZE);
+            RestoreResolutionIfChanged();
+            _isTemporarilyRestoredToDesktop = true;
+            Report("一時的にデスクトップ解像度へ戻しました。");
+        }
+        else
+        {
+            User32.ShowWindow(_targetHwnd, Constants.SW_RESTORE);
+            _isTemporarilyRestoredToDesktop = false;
+            ApplyCurrentMode(_targetHwnd);
+            Report("ゲームの解像度に戻しました。");
+        }
     }
 
     private void OnWindowModeChanged(object? sender, WindowModeChangedEventArgs e)
@@ -256,6 +292,7 @@ public sealed class LaunchOrchestrator : IDisposable
             _windowMonitor?.Stop();
             _borderlessController.Remove();
             RestoreResolutionIfChanged();
+            _isTemporarilyRestoredToDesktop = false;
 
             Report("プロセスが終了しました。");
             ProcessExited?.Invoke(this, EventArgs.Empty);

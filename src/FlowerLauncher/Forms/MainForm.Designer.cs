@@ -12,6 +12,7 @@ partial class MainForm
     private RadioButton borderlessRadioButton = null!;
     private ComboBox displayComboBox = null!;
     private MaterialButton launchButton = null!;
+    private MaterialButton temporaryResolutionButton = null!;
     private TextBox logTextBox = null!;
     private Label displayLabel = null!;
 
@@ -55,6 +56,14 @@ partial class MainForm
         launchButton = new MaterialButton { Text = "起動", Location = new Point(20, 175), Width = 120 };
         launchButton.Click += OnLaunchClick;
 
+        temporaryResolutionButton = new MaterialButton
+        {
+            Text = "一時的にデスクトップ解像度に戻す",
+            Location = new Point(150, 175),
+            Width = 280,
+        };
+        temporaryResolutionButton.Click += OnTemporaryDesktopResolutionClick;
+
         logTextBox = new TextBox
         {
             Location = new Point(20, 220),
@@ -71,6 +80,7 @@ partial class MainForm
         Controls.Add(displayLabel);
         Controls.Add(displayComboBox);
         Controls.Add(launchButton);
+        Controls.Add(temporaryResolutionButton);
         Controls.Add(logTextBox);
 
         AutoScaleMode = AutoScaleMode.Dpi;

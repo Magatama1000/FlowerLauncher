@@ -28,7 +28,34 @@ public partial class MainForm : MaterialForm
             Primary.Pink800, Primary.Pink900, Primary.Pink500,
             Accent.Pink200, TextShade.WHITE);
 
+        FormClosing += OnFormClosing;
+
         LoadDisplays();
+    }
+
+    /// <summary>
+    /// ゲーム起動中にランチャーが閉じられると、プロセスが取り残されたり、
+    /// 黒背景ウィンドウが残る・解像度が戻らないなどの不整合が起きるため、
+    /// 確認ダイアログを挟んで抑制する。
+    /// </summary>
+    private void OnFormClosing(object? sender, FormClosingEventArgs e)
+    {
+        if (_orchestrator is not { IsRunning: true })
+        {
+            return;
+        }
+
+        var result = MessageBox.Show(this,
+            "ゲームが起動中です。ランチャーを終了すると、ボーダーレス化やディスプレイ解像度の設定が正しく元に戻らない場合があります。終了しますか?",
+            "確認",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2);
+
+        if (result != DialogResult.Yes)
+        {
+            e.Cancel = true;
+        }
     }
 
     private void LoadDisplays()
@@ -80,6 +107,7 @@ public partial class MainForm : MaterialForm
         _orchestrator.ProcessExited += (_, _) =>
         {
             launchButton.Text = "起動";
+            temporaryResolutionButton.Text = "一時的にデスクトップ解像度に戻す";
             _orchestrator?.Dispose();
             _orchestrator = null;
         };
@@ -131,5 +159,19 @@ public partial class MainForm : MaterialForm
         {
             exePathTextBox.Text = dialog.FileName;
         }
+    }
+
+    private void OnTemporaryDesktopResolutionClick(object? sender, EventArgs e)
+    {
+        if (_orchestrator is not { IsRunning: true })
+        {
+            AppendLog("ゲームが起動していません。");
+            return;
+        }
+
+        _orchestrator.ToggleTemporaryDesktopResolution();
+        temporaryResolutionButton.Text = _orchestrator.IsTemporarilyRestoredToDesktop
+            ? "ゲームに戻す"
+            : "一時的にデスクトップ解像度に戻す";
     }
 }

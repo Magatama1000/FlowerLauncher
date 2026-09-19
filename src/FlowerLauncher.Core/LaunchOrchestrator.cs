@@ -42,6 +42,7 @@ public sealed class LaunchOrchestrator : IDisposable
     private bool _hasAppliedOnce;
 
     private CancellationTokenSource? _transitionDelayCts;
+    private System.Windows.Forms.Timer? _positionCorrectionTimer;
 
     // 「一時的にデスクトップ解像度へ戻す」がオン(ゲーム最小化+解像度復元中)かどうか
     private bool _isTemporarilyRestoredToDesktop;
@@ -208,7 +209,38 @@ public sealed class LaunchOrchestrator : IDisposable
             SetTemporarilyRestored(false);
             ApplyCurrentMode(_targetHwnd);
             Report("復元を検知し、ゲームの解像度に戻しました。");
+
+            // EVENT_SYSTEM_MINIMIZEENDは、Windows自身の復元アニメーション/位置決めが
+            // 完全に終わる前に発火することがある。その場合、こちらが位置を設定した直後に
+            // Windowsが記憶していた復元位置(タスクバー分オフセットされることがある)で
+            // 上書きされ、結果的にズレることがある。少し待ってから再度位置を強制する。
+            SchedulePositionCorrection();
         }
+    }
+
+    /// <summary>
+    /// 復元直後のWindows側の遅延した再配置を上書きするため、少し待ってから
+    /// もう一度ボーダーレス配置を再適用する。連続で呼ばれた場合は前の予約をキャンセルする。
+    /// </summary>
+    private void SchedulePositionCorrection()
+    {
+        _positionCorrectionTimer?.Stop();
+        _positionCorrectionTimer?.Dispose();
+
+        _positionCorrectionTimer = new System.Windows.Forms.Timer { Interval = 500 };
+        _positionCorrectionTimer.Tick += (_, _) =>
+        {
+            _positionCorrectionTimer?.Stop();
+            _positionCorrectionTimer?.Dispose();
+            _positionCorrectionTimer = null;
+
+            if (_hasAppliedOnce && _targetHwnd != 0 && !_isTemporarilyRestoredToDesktop
+                && CurrentMode == LaunchMode.Borderless)
+            {
+                ApplyCurrentMode(_targetHwnd);
+            }
+        };
+        _positionCorrectionTimer.Start();
     }
 
     private void OnWindowModeChanged(object? sender, WindowModeChangedEventArgs e)
@@ -355,6 +387,9 @@ public sealed class LaunchOrchestrator : IDisposable
         _uiContext.Post(_ =>
         {
             _transitionDelayCts?.Cancel();
+            _positionCorrectionTimer?.Stop();
+            _positionCorrectionTimer?.Dispose();
+            _positionCorrectionTimer = null;
             _windowMonitor?.Stop();
             _borderlessController.Remove();
             RestoreResolutionIfChanged();
@@ -373,6 +408,8 @@ public sealed class LaunchOrchestrator : IDisposable
     public void Dispose()
     {
         _transitionDelayCts?.Cancel();
+        _positionCorrectionTimer?.Stop();
+        _positionCorrectionTimer?.Dispose();
         _windowMonitor?.Dispose();
         _borderlessController.Dispose();
         RestoreResolutionIfChanged();

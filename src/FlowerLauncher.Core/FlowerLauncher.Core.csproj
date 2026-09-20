@@ -8,8 +8,15 @@
     <AssemblyName>FlowerLauncher.Core</AssemblyName>
     <!-- Win32 API (SetWinEventHook 等) を利用するため -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- BlackBackgroundWindow(Form)を利用するため -->
-    <UseWindowsForms>true</UseWindowsForms>
+    <!--
+      特定のUIフレームワーク(WinForms/WPF)に依存しないよう、UseWindowsForms/UseWPFは
+      あえて有効化しない(IBackgroundOverlay等の抽象経由でUI層から実装を注入する設計)。
+      Rectangle/Point/Size等の軽量な構造体のみ System.Drawing.Common から利用する。
+    -->
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" Version="9.*" />
+  </ItemGroup>
 
 </Project>

@@ -3,13 +3,12 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>FlowerLauncher</RootNamespace>
     <AssemblyName>FlowerLauncher</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
 
     <!-- ポータブル版配布用: 自己完結発行の既定値(後で dotnet publish 時に上書き可) -->
     <SelfContained>false</SelfContained>
@@ -21,8 +20,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- MaterialSkin.2 (MIT License) -->
-    <PackageReference Include="MaterialSkin.2" Version="2.*" />
+    <!-- MaterialDesignInXamlToolkit (MIT License) -->
+    <PackageReference Include="MaterialDesignThemes" Version="5.*" />
   </ItemGroup>
 
 </Project>

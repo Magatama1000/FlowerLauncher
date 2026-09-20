@@ -1,3 +1,4 @@
+using System.Drawing;
 using FlowerLauncher.Core.Native;
 
 namespace FlowerLauncher.Core;
@@ -12,19 +13,32 @@ namespace FlowerLauncher.Core;
 ///   3. ZOrderKeeperで黒背景ウィンドウのZオーダーを対象ウィンドウに追従させる
 ///
 /// 解除(Remove): 元のウィンドウスタイルに戻し、黒背景ウィンドウを破棄する。
+///
+/// 黒背景ウィンドウの実体(WPFのWindow等)はUIフレームワーク依存のため、
+/// IBackgroundOverlayのファクトリをUI層から注入してもらう形にしている。
 /// </summary>
 public sealed class BorderlessController : IDisposable
 {
+    private readonly Func<Rectangle, IBackgroundOverlay> _overlayFactory;
+    private readonly UiScheduler _scheduler;
+
     private nint _targetHwnd;
     private nint _originalStyle;
     private Rectangle _originalWindowRect;
     private bool _isApplied;
 
-    private BlackBackgroundWindow? _blackWindow;
+    private IBackgroundOverlay? _blackWindow;
     private ZOrderKeeper? _zOrderKeeper;
+    private IDisposable? _restoreCorrectionTimer;
 
     /// <summary>対象ウィンドウが最小化/復元されたときに発火する(true=最小化, false=復元)。</summary>
     public event EventHandler<bool>? MinimizedStateChanged;
+
+    public BorderlessController(Func<Rectangle, IBackgroundOverlay> overlayFactory, UiScheduler scheduler)
+    {
+        _overlayFactory = overlayFactory;
+        _scheduler = scheduler;
+    }
 
     /// <summary>
     /// ボーダーレス化を適用する。
@@ -62,7 +76,7 @@ public sealed class BorderlessController : IDisposable
 
         UpdateLayout(displayBounds, clientSize, targetResolutionSize);
 
-        _zOrderKeeper = new ZOrderKeeper(_targetHwnd, displayBounds, () => _blackWindow?.Handle ?? 0);
+        _zOrderKeeper = new ZOrderKeeper(_targetHwnd, displayBounds, () => _blackWindow?.Handle ?? 0, _scheduler);
         _zOrderKeeper.MinimizedStateChanged += (s, isMinimized) => MinimizedStateChanged?.Invoke(this, isMinimized);
         _zOrderKeeper.Start();
 
@@ -92,17 +106,16 @@ public sealed class BorderlessController : IDisposable
         {
             if (_blackWindow is null)
             {
-                _blackWindow = new BlackBackgroundWindow(displayBounds);
+                _blackWindow = _overlayFactory(displayBounds);
                 _blackWindow.Show();
             }
             else
             {
-                _blackWindow.Bounds = displayBounds;
+                _blackWindow.SetBounds(displayBounds);
             }
         }
         else
         {
-            _blackWindow?.Close();
             _blackWindow?.Dispose();
             _blackWindow = null;
         }
@@ -121,7 +134,6 @@ public sealed class BorderlessController : IDisposable
         _zOrderKeeper?.Dispose();
         _zOrderKeeper = null;
 
-        _blackWindow?.Close();
         _blackWindow?.Dispose();
         _blackWindow = null;
 
@@ -146,18 +158,14 @@ public sealed class BorderlessController : IDisposable
             User32.ShowWindow(hwndToRestore, Constants.SW_MINIMIZE);
             User32.ShowWindow(hwndToRestore, Constants.SW_RESTORE);
 
-            var correctionTimer = new System.Windows.Forms.Timer { Interval = 400 };
-            correctionTimer.Tick += (s, _) =>
+            _restoreCorrectionTimer?.Dispose();
+            _restoreCorrectionTimer = _scheduler.ScheduleDelayed(TimeSpan.FromMilliseconds(400), () =>
             {
-                correctionTimer.Stop();
-                correctionTimer.Dispose();
-
                 User32.SetWindowPos(hwndToRestore, 0,
                     rectToRestore.X, rectToRestore.Y,
                     rectToRestore.Width, rectToRestore.Height,
                     Constants.SWP_NOZORDER | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED);
-            };
-            correctionTimer.Start();
+            });
         }
 
         _isApplied = false;
@@ -166,6 +174,7 @@ public sealed class BorderlessController : IDisposable
 
     public void Dispose()
     {
+        _restoreCorrectionTimer?.Dispose();
         Remove();
     }
 }

@@ -1,13 +1,15 @@
+using System.Drawing;
 using FlowerLauncher.Core.Native;
 
 namespace FlowerLauncher.Core;
 
 /// <summary>
-/// 対象ウィンドウ(ゲーム)がアクティブ化・移動された際に、
-/// 黒背景ウィンドウを対象ウィンドウの直後のZオーダーへ追従させる。
+/// 対象ウィンドウ(ゲーム)がアクティブ化・移動・最小化された際に、
+/// 黒背景ウィンドウを追従させ、最小化検知イベントを発火する。
 ///
-/// メイン: SetWinEventHook(EVENT_SYSTEM_FOREGROUND / EVENT_OBJECT_LOCATIONCHANGE)によるイベント駆動
-/// 保険: 低頻度ポーリングを併走し、フック取りこぼし時に補正する
+/// メイン: SetWinEventHook(EVENT_SYSTEM_FOREGROUND / EVENT_OBJECT_LOCATIONCHANGE /
+///         EVENT_SYSTEM_MINIMIZESTART〜MINIMIZEEND)によるイベント駆動
+/// 保険: 低頻度ポーリングを併走し、フック取りこぼし時に補正する(UiScheduler経由、UI非依存)
 ///
 /// 表示方針:
 ///   - ゲーム自身がフォアグラウンドの間、またはフォアグラウンドウィンドウが
@@ -15,12 +17,13 @@ namespace FlowerLauncher.Core;
 ///     タスクバーより前面に維持する(黒枠を常に見せる)。
 ///   - フォアグラウンドウィンドウがゲームのモニターと重なる場合(=ユーザーが
 ///     同じモニター上の別ウィンドウを前面に出した場合)は、そのウィンドウを
-///     隠さないようTopMostを解除する(黒背景自体は非表示にしない)。
+///     隠さないようTopMostを解除し、黒背景は非表示にする。
 /// </summary>
 public sealed class ZOrderKeeper : IDisposable
 {
     private readonly nint _targetHwnd;
     private readonly Func<nint> _getBlackWindowHandle;
+    private readonly UiScheduler _scheduler;
 
     private nint _foregroundHook;
     private nint _locationHook;
@@ -29,14 +32,7 @@ public sealed class ZOrderKeeper : IDisposable
     // デリゲートはアンマネージド側から参照され続けるため、GCされないようフィールドで保持する
     private readonly User32.WinEventDelegate _callback;
 
-    private System.Windows.Forms.Timer? _fallbackTimer;
-
-    /// <summary>
-    /// 対象ウィンドウが最小化された/復元されたときに発火する(true=最小化, false=復元)。
-    /// 最小化はユーザーの明示的な操作(最小化ボタン・タスクバークリック・Win+D等)であり、
-    /// フォーカス移動(Alt+Tab等)より頻度がはるかに低く安定して検知できる。
-    /// </summary>
-    public event EventHandler<bool>? MinimizedStateChanged;
+    private IDisposable? _fallbackTimer;
 
     /// <summary>
     /// ゲームが表示されているディスプレイの範囲。稼働中にディスプレイが切り替わった場合、
@@ -44,11 +40,15 @@ public sealed class ZOrderKeeper : IDisposable
     /// </summary>
     public Rectangle DisplayBounds { get; set; }
 
-    public ZOrderKeeper(nint targetHwnd, Rectangle displayBounds, Func<nint> getBlackWindowHandle)
+    /// <summary>対象ウィンドウが最小化された/復元されたときに発火する(true=最小化, false=復元)。</summary>
+    public event EventHandler<bool>? MinimizedStateChanged;
+
+    public ZOrderKeeper(nint targetHwnd, Rectangle displayBounds, Func<nint> getBlackWindowHandle, UiScheduler scheduler)
     {
         _targetHwnd = targetHwnd;
         DisplayBounds = displayBounds;
         _getBlackWindowHandle = getBlackWindowHandle;
+        _scheduler = scheduler;
         _callback = OnWinEvent;
     }
 
@@ -67,13 +67,13 @@ public sealed class ZOrderKeeper : IDisposable
             Constants.EVENT_SYSTEM_MINIMIZESTART, Constants.EVENT_SYSTEM_MINIMIZEEND,
             0, _callback, 0, 0, Constants.WINEVENT_OUTOFCONTEXT);
 
-        // フック取りこぼし時の保険として、1秒間隔で低頻度補正を行う。
-        // System.Windows.Forms.Timer は Tick イベントがUIスレッドのメッセージループ経由で
-        // 発火するため、Form操作を安全に行える(System.Threading.Timerだとスレッドプール上で
-        // 実行されクロススレッド例外の原因になる)。
-        _fallbackTimer = new System.Windows.Forms.Timer { Interval = 1000 };
-        _fallbackTimer.Tick += (_, _) => SyncZOrder();
-        _fallbackTimer.Start();
+        // フック取りこぼし時の保険として、1秒間隔で低頻度補正を行う
+        _fallbackTimer = _scheduler.StartRepeating(TimeSpan.FromSeconds(1), SyncZOrder);
+
+        // 起動直後はゲームが既にフォアグラウンドのため、新規のフォアグラウンドイベントが
+        // 発火せず、最初の同期(黒背景のTopMost化等)が最大1秒近く遅れることがあった
+        // (タスクバーが一時的に消えない不具合の原因)。ここで一度明示的に同期しておく。
+        SyncZOrder();
     }
 
     private void OnWinEvent(
@@ -117,19 +117,25 @@ public sealed class ZOrderKeeper : IDisposable
             return;
         }
 
+        if (User32.IsHungAppWindow(_targetHwnd))
+        {
+            // ゲームが起動直後などで「応答なし」状態の間は、GetForegroundWindowが
+            // ゴーストウィンドウ(応答なしアプリの代理として表示される別のハンドル)を
+            // 返すことがあり、_targetHwndとの一致判定が信頼できなくなる。
+            // これにより誤って「道を譲る」判定をしてしまい、黒背景が非表示のまま
+            // タスクバーが隠れない不具合の原因になっていた。応答なし中はフォアグラウンド
+            // 判定をスキップし、常に黒枠・TopMostを維持する側にフォールバックする。
+            ApplyTopmostState(blackHwnd);
+            return;
+        }
+
         var foregroundHwnd = User32.GetForegroundWindow();
         var isGameForeground = foregroundHwnd == _targetHwnd;
         var shouldYield = !isGameForeground && ForegroundOverlapsGameMonitor(foregroundHwnd);
 
         if (!shouldYield)
         {
-            // ゲーム自身がフォアグラウンド、またはフォアグラウンドウィンドウが
-            // ゲームのモニターと重なっていない(=別モニターの操作)場合は、
-            // 黒枠を維持したままTopMost化してタスクバーより前面に出す
-            User32.SetWindowPos(_targetHwnd, Constants.HWND_TOPMOST, 0, 0, 0, 0,
-                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
-            User32.SetWindowPos(blackHwnd, _targetHwnd, 0, 0, 0, 0,
-                Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE | Constants.SWP_SHOWWINDOW);
+            ApplyTopmostState(blackHwnd);
         }
         else
         {
@@ -137,10 +143,7 @@ public sealed class ZOrderKeeper : IDisposable
             // タスクバー等)が前面に出された場合は、それらの操作を妨げないよう
             // TopMostを解除し、黒背景は非表示にする。
             //
-            // 注1: hWndInsertAfter に 0 を渡すと HWND_TOP (Zオーダー最上位)を意味してしまうため、
-            // 以前はこの分岐で黒背景を誤って最前面に出してしまっていた(修正済み)。
-            //
-            // 注2: HWND_NOTOPMOST はTopMost属性を外すだけでなく、「非TopMostウィンドウの中で
+            // 注: HWND_NOTOPMOST はTopMost属性を外すだけでなく、「非TopMostウィンドウの中で
             // 最前面に持ってくる」という副作用がある(Win32の仕様)。そのため1回のSetWindowPos
             // 呼び出しだけでは、道を譲ったつもりのゲームが逆に新しいフォアグラウンドウィンドウより
             // 前面に出てしまう。これを避けるため、TopMost解除の直後にもう一度SetWindowPosを呼び、
@@ -156,8 +159,17 @@ public sealed class ZOrderKeeper : IDisposable
     }
 
     /// <summary>
-    /// フォアグラウンドウィンドウがゲームの表示されているモニターの範囲と重なっているかを判定する。
+    /// 黒枠を維持したまま対象ウィンドウ・黒背景をTopMost化してタスクバーより前面に出す。
+    /// (通常時、および応答なし中のフォールバック双方から呼ばれる)
     /// </summary>
+    private void ApplyTopmostState(nint blackHwnd)
+    {
+        User32.SetWindowPos(_targetHwnd, Constants.HWND_TOPMOST, 0, 0, 0, 0,
+            Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
+        User32.SetWindowPos(blackHwnd, _targetHwnd, 0, 0, 0, 0,
+            Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE | Constants.SWP_SHOWWINDOW);
+    }
+
     private bool ForegroundOverlapsGameMonitor(nint foregroundHwnd)
     {
         if (foregroundHwnd == 0 || DisplayBounds.IsEmpty)

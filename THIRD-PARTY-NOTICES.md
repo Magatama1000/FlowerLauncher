@@ -2,10 +2,10 @@
 
 Flower Launcher は以下のOSSライブラリに依存しています。
 
-## MaterialSkin.2
+## MaterialDesignInXamlToolkit
 
-- リポジトリ: https://github.com/leocb/MaterialSkin (元: https://github.com/IgnaceMaes/MaterialSkin)
+- リポジトリ: https://github.com/MaterialDesignInXAML/MaterialDesignInXamlToolkit
 - ライセンス: MIT License
-- 用途: WinForms UIのマテリアルデザインテーマ化
+- 用途: WPF UIのマテリアルデザインテーマ化(Material Design 3)
 
 正式なライセンス全文は上記リポジトリの LICENSE ファイルを確認の上、リリース時に本ファイルへ転記してください。

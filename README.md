@@ -14,8 +14,8 @@
 
 ## 開発環境
 
-- .NET 10 (WinForms)
-- UIライブラリ: [MaterialSkin.2](https://github.com/leocb/MaterialSkin) (MIT License、元は [IgnaceMaes/MaterialSkin](https://github.com/IgnaceMaes/MaterialSkin))
+- .NET 10 (WPF)
+- UIライブラリ: [MaterialDesignInXamlToolkit](https://github.com/MaterialDesignInXAML/MaterialDesignInXamlToolkit) (MIT License、WPF)
 
 ## ビルド
 

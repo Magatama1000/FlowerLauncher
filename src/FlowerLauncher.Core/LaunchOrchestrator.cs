@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Diagnostics;
 using FlowerLauncher.Core.Models;
 using FlowerLauncher.Core.Native;
@@ -11,16 +12,23 @@ namespace FlowerLauncher.Core;
 public sealed class LaunchOrchestrator : IDisposable
 {
     private readonly DisplayManager _displayManager = new();
-    private readonly BorderlessController _borderlessController = new();
+    private readonly BorderlessController _borderlessController;
+    private readonly UiScheduler _scheduler;
 
-    public LaunchOrchestrator()
+    /// <param name="overlayFactory">
+    /// 黒背景ウィンドウ(IBackgroundOverlay)の生成方法。UIフレームワークに応じてUI層から渡す。
+    /// </param>
+    public LaunchOrchestrator(Func<Rectangle, IBackgroundOverlay> overlayFactory)
     {
+        _scheduler = new UiScheduler(_uiContext);
+        _borderlessController = new BorderlessController(overlayFactory, _scheduler);
+
         // 最小化はユーザーの明示的な操作であり、フォーカス移動より安定して検知できるため、
         // 検知したら自動的に一時的なデスクトップ解像度への復元/ゲーム解像度への復帰を行う。
         _borderlessController.MinimizedStateChanged += OnMinimizedStateChanged;
     }
 
-    // Form生成やSetWinEventHookはUIスレッド(メッセージループを持つスレッド)で行う必要があるため、
+    // Window生成やSetWinEventHookはUIスレッド(メッセージループを持つスレッド)で行う必要があるため、
     // LaunchOrchestratorはUIスレッドで生成される前提でSynchronizationContextを保持する。
     private readonly SynchronizationContext _uiContext =
         SynchronizationContext.Current ?? throw new InvalidOperationException(
@@ -42,7 +50,7 @@ public sealed class LaunchOrchestrator : IDisposable
     private bool _hasAppliedOnce;
 
     private CancellationTokenSource? _transitionDelayCts;
-    private System.Windows.Forms.Timer? _positionCorrectionTimer;
+    private IDisposable? _positionCorrectionTimer;
 
     // 「一時的にデスクトップ解像度へ戻す」がオン(ゲーム最小化+解像度復元中)かどうか
     private bool _isTemporarilyRestoredToDesktop;
@@ -224,23 +232,16 @@ public sealed class LaunchOrchestrator : IDisposable
     /// </summary>
     private void SchedulePositionCorrection()
     {
-        _positionCorrectionTimer?.Stop();
         _positionCorrectionTimer?.Dispose();
 
-        _positionCorrectionTimer = new System.Windows.Forms.Timer { Interval = 500 };
-        _positionCorrectionTimer.Tick += (_, _) =>
+        _positionCorrectionTimer = _scheduler.ScheduleDelayed(TimeSpan.FromMilliseconds(500), () =>
         {
-            _positionCorrectionTimer?.Stop();
-            _positionCorrectionTimer?.Dispose();
-            _positionCorrectionTimer = null;
-
             if (_hasAppliedOnce && _targetHwnd != 0 && !_isTemporarilyRestoredToDesktop
                 && CurrentMode == LaunchMode.Borderless)
             {
                 ApplyCurrentMode(_targetHwnd);
             }
-        };
-        _positionCorrectionTimer.Start();
+        });
     }
 
     private void OnWindowModeChanged(object? sender, WindowModeChangedEventArgs e)
@@ -387,7 +388,6 @@ public sealed class LaunchOrchestrator : IDisposable
         _uiContext.Post(_ =>
         {
             _transitionDelayCts?.Cancel();
-            _positionCorrectionTimer?.Stop();
             _positionCorrectionTimer?.Dispose();
             _positionCorrectionTimer = null;
             _windowMonitor?.Stop();
@@ -408,7 +408,6 @@ public sealed class LaunchOrchestrator : IDisposable
     public void Dispose()
     {
         _transitionDelayCts?.Cancel();
-        _positionCorrectionTimer?.Stop();
         _positionCorrectionTimer?.Dispose();
         _windowMonitor?.Dispose();
         _borderlessController.Dispose();

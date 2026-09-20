@@ -13,6 +13,10 @@
         WindowStartupLocation="CenterScreen">
     <Window.Resources>
         <local:ExePathToIconConverter x:Key="ExePathToIconConverter"/>
+        <!-- Navigation Rail 用スタイル: カプセル(選択時背景)にテーマカラーを適用 -->
+        <Style x:Key="ThemedNavRailListBoxItem" TargetType="ListBoxItem" BasedOn="{StaticResource MaterialDesign3.NavigationRailListBoxItem}">
+            <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Primary.Light}"/>
+        </Style>
     </Window.Resources>
 
     <materialDesign:DialogHost Identifier="RootDialogHost">
@@ -41,16 +45,18 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Navigation Rail -->
-                <ListBox x:Name="NavRail" Grid.Column="0" Width="80"
-                         ItemContainerStyle="{StaticResource MaterialDesign3.NavigationRailListBoxItem}"
-                         SelectionChanged="OnNavSelectionChanged">
-                    <ListBoxItem Content="メイン"
-                                 materialDesign:NavigationRailAssist.SelectedIcon="GamepadVariant"
-                                 materialDesign:NavigationRailAssist.UnselectedIcon="GamepadVariantOutline"/>
-                    <ListBoxItem Content="設定"
-                                 materialDesign:NavigationRailAssist.SelectedIcon="Cog"
-                                 materialDesign:NavigationRailAssist.UnselectedIcon="CogOutline"/>
-                </ListBox>
+                <Border Grid.Column="0" BorderBrush="{DynamicResource MaterialDesign.Brush.Divider}" BorderThickness="0,0,1,0">
+                    <ListBox x:Name="NavRail" Width="80"
+                             ItemContainerStyle="{StaticResource ThemedNavRailListBoxItem}"
+                             SelectionChanged="OnNavSelectionChanged">
+                        <ListBoxItem Content="メイン"
+                                     materialDesign:NavigationRailAssist.SelectedIcon="GamepadVariant"
+                                     materialDesign:NavigationRailAssist.UnselectedIcon="GamepadVariantOutline"/>
+                        <ListBoxItem Content="設定"
+                                     materialDesign:NavigationRailAssist.SelectedIcon="Cog"
+                                     materialDesign:NavigationRailAssist.UnselectedIcon="CogOutline"/>
+                    </ListBox>
+                </Border>
 
                 <!-- コンテンツ領域 -->
                 <Grid Grid.Column="1">

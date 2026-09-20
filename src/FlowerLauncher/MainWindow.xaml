@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         xmlns:local="clr-namespace:FlowerLauncher"
+        Style="{StaticResource MaterialDesignWindow}"
         TextElement.Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
         Background="{DynamicResource MaterialDesign.Brush.Background}"
         TextElement.FontWeight="Medium"
@@ -16,91 +17,105 @@
 
     <materialDesign:DialogHost Identifier="RootDialogHost">
         <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
 
-            <!-- Navigation Rail -->
-            <ListBox x:Name="NavRail" Grid.Column="0" Width="84"
-                     ItemContainerStyle="{StaticResource MaterialDesign3.NavigationRailListBoxItem}"
-                     SelectionChanged="OnNavSelectionChanged">
-                <ListBoxItem>
-                    <StackPanel HorizontalAlignment="Center" Margin="0,8">
-                        <materialDesign:PackIcon Kind="GamepadVariant" Width="24" Height="24" HorizontalAlignment="Center"/>
-                        <TextBlock Text="メイン" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+            <!-- アプリタイトル欄 -->
+            <materialDesign:ColorZone Grid.Row="0" Mode="PrimaryMid" Padding="16,12">
+                <TextBlock Text="Flower Launcher" Style="{DynamicResource MaterialDesignHeadline6TextBlock}"/>
+            </materialDesign:ColorZone>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Navigation Rail -->
+                <ListBox x:Name="NavRail" Grid.Column="0" Width="84"
+                         ItemContainerStyle="{StaticResource MaterialDesign3.NavigationRailListBoxItem}"
+                         SelectionChanged="OnNavSelectionChanged">
+                    <ListBoxItem>
+                        <StackPanel HorizontalAlignment="Center" Margin="0,8">
+                            <materialDesign:PackIcon Kind="GamepadVariant" Width="24" Height="24" HorizontalAlignment="Center"/>
+                            <TextBlock Text="メイン" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem>
+                        <StackPanel HorizontalAlignment="Center" Margin="0,8">
+                            <materialDesign:PackIcon Kind="Cog" Width="24" Height="24" HorizontalAlignment="Center"/>
+                            <TextBlock Text="設定" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </ListBoxItem>
+                </ListBox>
+
+                <!-- コンテンツ領域 -->
+                <Grid Grid.Column="1">
+                    <StackPanel x:Name="MainPagePanel" Margin="16">
+
+                        <TextBlock Text="タイトル選択" Style="{DynamicResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,4"/>
+                        <Border BorderBrush="{DynamicResource MaterialDesign.Brush.Foreground}" BorderThickness="1" Opacity="0.9" Height="180">
+                            <ListBox x:Name="TitleListBox" SelectionChanged="OnTitleSelectionChanged">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="4,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Image Grid.Column="0" Width="28" Height="28" Margin="0,0,10,0"
+                                                   Source="{Binding ExePath, Converter={StaticResource ExePathToIconConverter}}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                                <TextBlock Text="{Binding ExePath}" FontSize="10" Opacity="0.6"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,16">
+                            <Button Content="＋追加" Style="{DynamicResource MaterialDesignOutlinedButton}"
+                                    Click="OnAddClick" Margin="0,0,8,0"/>
+                            <Button Content="✎編集" Style="{DynamicResource MaterialDesignOutlinedButton}"
+                                    Click="OnEditClick"/>
+                        </StackPanel>
+
+                        <TextBlock Text="起動モード" Style="{DynamicResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,4"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                            <RadioButton x:Name="WindowedRadioButton" Content="ウィンドウ" GroupName="Mode"
+                                         Style="{DynamicResource MaterialDesignRadioButton}"
+                                         Checked="OnModeChanged" Margin="0,0,16,0"/>
+                            <RadioButton x:Name="BorderlessRadioButton" Content="ボーダーレス" GroupName="Mode"
+                                         Style="{DynamicResource MaterialDesignRadioButton}"
+                                         IsChecked="True" Checked="OnModeChanged"/>
+                        </StackPanel>
+
+                        <TextBlock Text="ボーダーレス時のモニター選択" Style="{DynamicResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="DisplayComboBox" Margin="0,0,0,16"
+                                  SelectionChanged="OnDisplaySelectionChanged"/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button x:Name="LaunchButton" Content="起動" Style="{DynamicResource MaterialDesignRaisedButton}"
+                                    Click="OnLaunchClick" Margin="0,0,8,0"/>
+                            <Button x:Name="MinimizeRestoreButton" Content="最小化(デスクトップ解像度へ)"
+                                    Style="{DynamicResource MaterialDesignOutlinedButton}"
+                                    Click="OnMinimizeRestoreClick" IsEnabled="False"/>
+                        </StackPanel>
                     </StackPanel>
-                </ListBoxItem>
-                <ListBoxItem>
-                    <StackPanel HorizontalAlignment="Center" Margin="0,8">
-                        <materialDesign:PackIcon Kind="Cog" Width="24" Height="24" HorizontalAlignment="Center"/>
-                        <TextBlock Text="設定" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/>
-                    </StackPanel>
-                </ListBoxItem>
-            </ListBox>
 
-            <!-- コンテンツ領域 -->
-            <Grid Grid.Column="1">
-                <StackPanel x:Name="MainPagePanel" Margin="16">
-
-                    <TextBlock Text="タイトル選択" Style="{DynamicResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,4"/>
-                    <Border BorderBrush="{DynamicResource MaterialDesign.Brush.Foreground}" BorderThickness="1" Opacity="0.9" Height="180">
-                        <ListBox x:Name="TitleListBox" SelectionChanged="OnTitleSelectionChanged">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="4,6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Image Grid.Column="0" Width="28" Height="28" Margin="0,0,10,0"
-                                               Source="{Binding ExePath, Converter={StaticResource ExePathToIconConverter}}"/>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
-                                            <TextBlock Text="{Binding ExePath}" FontSize="10" Opacity="0.6"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </Border>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,16">
-                        <Button Content="＋追加" Style="{DynamicResource MaterialDesignOutlinedButton}"
-                                Click="OnAddClick" Margin="0,0,8,0"/>
-                        <Button Content="✎編集" Style="{DynamicResource MaterialDesignOutlinedButton}"
-                                Click="OnEditClick"/>
+                    <StackPanel x:Name="SettingsPagePanel" Margin="16" Visibility="Collapsed">
+                        <TextBlock Text="設定画面は準備中です。" Style="{DynamicResource MaterialDesignBody1TextBlock}"/>
                     </StackPanel>
 
-                    <TextBlock Text="起動モード" Style="{DynamicResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,4"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                        <RadioButton x:Name="WindowedRadioButton" Content="ウィンドウ" GroupName="Mode"
-                                     Checked="OnModeChanged" Margin="0,0,16,0"/>
-                        <RadioButton x:Name="BorderlessRadioButton" Content="ボーダーレス" GroupName="Mode"
-                                     IsChecked="True" Checked="OnModeChanged"/>
-                    </StackPanel>
-
-                    <TextBlock Text="ボーダーレス時のモニター選択" Style="{DynamicResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,4"/>
-                    <ComboBox x:Name="DisplayComboBox" Margin="0,0,0,16"
-                              SelectionChanged="OnDisplaySelectionChanged"/>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button x:Name="LaunchButton" Content="起動" Style="{DynamicResource MaterialDesignRaisedButton}"
-                                Click="OnLaunchClick" Margin="0,0,8,0"/>
-                        <Button x:Name="MinimizeRestoreButton" Content="最小化(デスクトップ解像度へ)"
-                                Style="{DynamicResource MaterialDesignOutlinedButton}"
-                                Click="OnMinimizeRestoreClick" IsEnabled="False"/>
-                    </StackPanel>
-                </StackPanel>
-
-                <StackPanel x:Name="SettingsPagePanel" Margin="16" Visibility="Collapsed">
-                    <TextBlock Text="設定画面は準備中です。" Style="{DynamicResource MaterialDesignBody1TextBlock}"/>
-                </StackPanel>
-
-                <materialDesign:Snackbar x:Name="StatusSnackbar"
-                                         MessageQueue="{materialDesign:MessageQueue}"
-                                         VerticalAlignment="Bottom" Margin="16"/>
+                    <materialDesign:Snackbar x:Name="StatusSnackbar"
+                                             MessageQueue="{materialDesign:MessageQueue}"
+                                             VerticalAlignment="Bottom" Margin="16"/>
+                </Grid>
             </Grid>
         </Grid>
     </materialDesign:DialogHost>

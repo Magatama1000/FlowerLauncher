@@ -9,6 +9,17 @@ public enum LaunchMode
     Borderless,
 }
 
+/// <summary>
+/// アプリのテーマ設定。
+/// </summary>
+public enum AppTheme
+{
+    /// <summary>Windows のシステム設定（ライト/ダーク）に自動連動する。</summary>
+    System,
+    Light,
+    Dark,
+}
+
 file class LaunchModeJsonConverter : JsonConverter<LaunchMode>
 {
     public override LaunchMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -20,6 +31,25 @@ file class LaunchModeJsonConverter : JsonConverter<LaunchMode>
 
     public override void Write(Utf8JsonWriter writer, LaunchMode value, JsonSerializerOptions options)
         => writer.WriteStringValue(value == LaunchMode.Windowed ? "windowed" : "borderless");
+}
+
+file class AppThemeJsonConverter : JsonConverter<AppTheme>
+{
+    public override AppTheme Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => reader.GetString()?.ToLowerInvariant() switch
+        {
+            "light" => AppTheme.Light,
+            "dark" => AppTheme.Dark,
+            _ => AppTheme.System,
+        };
+
+    public override void Write(Utf8JsonWriter writer, AppTheme value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value switch
+        {
+            AppTheme.Light => "light",
+            AppTheme.Dark => "dark",
+            _ => "system",
+        });
 }
 
 /// <summary>
@@ -38,6 +68,11 @@ public class LauncherOptions
     /// <summary>最後に選択していたタイトルのId。次回起動時の選択復元に使う。</summary>
     [JsonPropertyName("lastSelectedTitleId")]
     public string? LastSelectedTitleId { get; set; }
+
+    /// <summary>外観テーマ。既定はシステム設定に一致。</summary>
+    [JsonPropertyName("theme")]
+    [JsonConverter(typeof(AppThemeJsonConverter))]
+    public AppTheme Theme { get; set; } = AppTheme.System;
 }
 
 /// <summary>

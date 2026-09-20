@@ -8,8 +8,10 @@
         <TextBox x:Name="NameTextBox" materialDesign:HintAssist.Hint="タイトル名"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="キャンセル" Style="{DynamicResource MaterialDesignFlatButton}"
+                    materialDesign:ButtonAssist.CornerRadius="18"
                     Click="OnCancelClick" Margin="0,0,8,0"/>
             <Button Content="追加" Style="{DynamicResource MaterialDesignRaisedButton}"
+                    materialDesign:ButtonAssist.CornerRadius="18"
                     Click="OnAddClick" IsDefault="True"/>
         </StackPanel>
     </StackPanel>

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using FlowerLauncher.Core;
 using FlowerLauncher.Core.Models;
 using MaterialDesignThemes.Wpf;
@@ -24,9 +25,6 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         // NavRailの初期選択はXAMLで指定せず、ここで(全コントロールが接続された後に)行う。
-        // XAML側でSelectedIndexを指定すると、InitializeComponent実行中にSelectionChangedが
-        // 発火してしまい、後方で宣言されているMainPagePanel/SettingsPagePanelがまだ
-        // 接続されておらずNullReferenceExceptionになるため。
         NavRail.SelectedIndex = 0;
 
         Closing += OnClosing;
@@ -44,10 +42,68 @@ public partial class MainWindow : Window
         WindowedRadioButton.IsChecked = _settings.LauncherSettingsOptions.Mode == LaunchMode.Windowed;
         BorderlessRadioButton.IsChecked = _settings.LauncherSettingsOptions.Mode == LaunchMode.Borderless;
 
+        // テーマラジオボタンの初期選択
+        var savedTheme = _settings.LauncherSettingsOptions.Theme;
+        ThemeSystemRadioButton.IsChecked = savedTheme == AppTheme.System;
+        ThemeLightRadioButton.IsChecked = savedTheme == AppTheme.Light;
+        ThemeDarkRadioButton.IsChecked = savedTheme == AppTheme.Dark;
+
+        ApplyTheme(savedTheme);
+
         RefreshTitleList();
     }
 
     private void SaveSettings() => _settingsStore.Save(_settings);
+
+    /// <summary>
+    /// 指定されたテーマを即座にアプリに適用する。
+    /// System を指定した場合は Windows のシステム設定（ライト/ダーク）に連動する。
+    /// </summary>
+    private static void ApplyTheme(AppTheme theme)
+    {
+        var paletteHelper = new PaletteHelper();
+        var currentTheme = paletteHelper.GetTheme();
+
+        BaseTheme baseTheme = theme switch
+        {
+            AppTheme.Light => BaseTheme.Light,
+            AppTheme.Dark => BaseTheme.Dark,
+            _ => SystemParameters.HighContrast
+                ? BaseTheme.Dark
+                : IsSystemDarkMode() ? BaseTheme.Dark : BaseTheme.Light,
+        };
+        currentTheme.SetBaseTheme(baseTheme);
+        paletteHelper.SetTheme(currentTheme);
+    }
+
+    /// <summary>Windows のダークモード設定を読み取る。</summary>
+    private static bool IsSystemDarkMode()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            if (key?.GetValue("AppsUseLightTheme") is int v)
+            {
+                return v == 0; // 0 = Dark
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private void OnThemeChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+
+        AppTheme selected = ThemeDarkRadioButton.IsChecked == true ? AppTheme.Dark
+            : ThemeLightRadioButton.IsChecked == true ? AppTheme.Light
+            : AppTheme.System;
+
+        _settings.LauncherSettingsOptions.Theme = selected;
+        SaveSettings();
+        ApplyTheme(selected);
+    }
 
     private void RefreshTitleList()
     {

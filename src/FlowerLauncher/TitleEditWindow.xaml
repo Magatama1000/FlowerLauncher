@@ -6,21 +6,24 @@
         TextElement.Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
         Background="{DynamicResource MaterialDesign.Brush.Background}"
         FontFamily="Yu Gothic UI, Meiryo UI, Segoe UI"
-        Title="タイトルを編集" Height="480" Width="560"
+        Title="タイトルを編集" Height="480" Width="560" MinHeight="360" MinWidth="440"
         WindowStartupLocation="CenterOwner">
-    <DockPanel Margin="16">
-        <TextBlock DockPanel.Dock="Top" Text="タイトルの編集・並び替え" Style="{DynamicResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,8"/>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
 
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Content="＋追加" Style="{DynamicResource MaterialDesignOutlinedButton}"
-                    Click="OnAddClick" Margin="0,0,8,0"/>
-            <Button Content="キャンセル" Style="{DynamicResource MaterialDesignFlatButton}"
-                    Click="OnCancelClick" Margin="0,0,8,0"/>
-            <Button Content="保存" Style="{DynamicResource MaterialDesignRaisedButton}"
-                    Click="OnSaveClick"/>
-        </StackPanel>
+        <TextBlock Grid.Row="0" Text="タイトルの編集・並び替え"
+                   Style="{DynamicResource MaterialDesignSubtitle1TextBlock}"
+                   Margin="0,0,0,8"/>
 
-        <Border BorderBrush="{DynamicResource MaterialDesign.Brush.Foreground}" BorderThickness="1" Opacity="0.9">
+        <!-- タイトルリスト (Card・ウィンドウ追従) -->
+        <materialDesign:Card Grid.Row="1"
+                             UniformCornerRadius="12"
+                             materialDesign:ElevationAssist.Elevation="Dp1"
+                             Margin="0,0,0,12">
             <ListBox x:Name="RowsListBox"
                      HorizontalContentAlignment="Stretch"
                      AllowDrop="True"
@@ -45,15 +48,33 @@
                             <TextBox Grid.Column="1" VerticalAlignment="Center"
                                      Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
 
-                            <Button Grid.Column="2" Content="..." Width="36" Margin="8,0,0,0"
+                            <Button Grid.Column="2" Content="…" Width="40" Margin="8,0,0,0"
+                                    Style="{DynamicResource MaterialDesignOutlinedButton}"
+                                    materialDesign:ButtonAssist.CornerRadius="18"
                                     Click="OnChangePathClick" Tag="{Binding}"/>
 
-                            <Button Grid.Column="3" Content="削除" Width="60" Margin="8,0,0,0"
+                            <Button Grid.Column="3" Content="削除" Width="66" Margin="8,0,0,0"
+                                    Style="{DynamicResource MaterialDesignOutlinedButton}"
+                                    materialDesign:ButtonAssist.CornerRadius="18"
                                     Click="OnDeleteClick" Tag="{Binding}"/>
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-        </Border>
-    </DockPanel>
+        </materialDesign:Card>
+
+        <!-- 下部ボタン -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="＋追加" Style="{DynamicResource MaterialDesignOutlinedButton}"
+                    materialDesign:ButtonAssist.CornerRadius="18"
+                    Click="OnAddClick" Margin="0,0,8,0"/>
+            <Button Content="キャンセル" Style="{DynamicResource MaterialDesignFlatButton}"
+                    materialDesign:ButtonAssist.CornerRadius="18"
+                    Click="OnCancelClick" Margin="0,0,8,0"/>
+            <Button Content="保存" Style="{DynamicResource MaterialDesignRaisedButton}"
+                    materialDesign:ButtonAssist.CornerRadius="18"
+                    Click="OnSaveClick"/>
+        </StackPanel>
+    </Grid>
 </Window>
+

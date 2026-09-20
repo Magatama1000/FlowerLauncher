@@ -148,8 +148,20 @@ public sealed class ZOrderKeeper : IDisposable
             // フォアグラウンドウィンドウの"すぐ後ろ"へ明示的に挿入する。
             User32.SetWindowPos(_targetHwnd, Constants.HWND_NOTOPMOST, 0, 0, 0, 0,
                 Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
-            User32.SetWindowPos(_targetHwnd, foregroundHwnd, 0, 0, 0, 0,
+
+            var inserted = User32.SetWindowPos(_targetHwnd, foregroundHwnd, 0, 0, 0, 0,
                 Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
+
+            if (!inserted)
+            {
+                // フォアグラウンドウィンドウが管理者権限(より高い整合性レベル)で動作している場合、
+                // UIPI(User Interface Privilege Isolation)により、通常権限のこちらのプロセスから
+                // そのウィンドウを基準にしたZオーダー操作(直後への挿入)が拒否されることがある。
+                // その場合は特定のウィンドウを基準にしないHWND_BOTTOMへ送ることで、
+                // UIPIの制限を受けずに同様の結果(最前面から退く)を得る。
+                User32.SetWindowPos(_targetHwnd, Constants.HWND_BOTTOM, 0, 0, 0, 0,
+                    Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE);
+            }
 
             User32.SetWindowPos(blackHwnd, 0, 0, 0, 0, 0,
                 Constants.SWP_NOMOVE | Constants.SWP_NOSIZE | Constants.SWP_NOACTIVATE | Constants.SWP_HIDEWINDOW);

@@ -33,6 +33,7 @@ internal static class Constants
 
     public static readonly nint HWND_TOPMOST = -1;
     public static readonly nint HWND_NOTOPMOST = -2;
+    public static readonly nint HWND_BOTTOM = 1;
 
     // SetWinEventHook 監視対象イベント
     public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;

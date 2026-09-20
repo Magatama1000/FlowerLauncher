@@ -51,6 +51,13 @@ internal static partial class User32
     [LibraryImport("user32.dll")]
     public static partial nint GetForegroundWindow();
 
+    // DWMWA_EXTENDED_FRAME_BOUNDS: 最大化ウィンドウ等で発生する不可視のリサイズ境界を含まない、
+    // 実際に見えている範囲を取得する。GetWindowRectよりモニター境界の重なり判定に適している。
+    public const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+
+    [LibraryImport("dwmapi.dll")]
+    public static partial int DwmGetWindowAttribute(nint hwnd, uint dwAttribute, out RECT pvAttribute, int cbAttribute);
+
     // ---- Zオーダー・位置制御 ----
 
     [LibraryImport("user32.dll")]

@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
 using FlowerLauncher.Core.Native;
 
 namespace FlowerLauncher.Core;
@@ -119,13 +120,10 @@ public sealed class ZOrderKeeper : IDisposable
 
         if (User32.IsHungAppWindow(_targetHwnd))
         {
-            // ゲームが起動直後などで「応答なし」状態の間は、GetForegroundWindowが
-            // ゴーストウィンドウ(応答なしアプリの代理として表示される別のハンドル)を
-            // 返すことがあり、_targetHwndとの一致判定が信頼できなくなる。
-            // これにより誤って「道を譲る」判定をしてしまい、黒背景が非表示のまま
-            // タスクバーが隠れない不具合の原因になっていた。応答なし中はフォアグラウンド
-            // 判定をスキップし、常に黒枠・TopMostを維持する側にフォールバックする。
-            ApplyTopmostState(blackHwnd);
+            // SetWindowPos等は対象ウィンドウへ同期的にメッセージを送るため、
+            // 応答なし状態の間に呼び出すとUIスレッドがブロックされてしまう。
+            // そのため応答なしの間は対象ウィンドウに一切触れず、現状維持のまま
+            // 次回の同期(フック再発火 or 保険タイマー)を待つ。
             return;
         }
 
@@ -160,7 +158,6 @@ public sealed class ZOrderKeeper : IDisposable
 
     /// <summary>
     /// 黒枠を維持したまま対象ウィンドウ・黒背景をTopMost化してタスクバーより前面に出す。
-    /// (通常時、および応答なし中のフォールバック双方から呼ばれる)
     /// </summary>
     private void ApplyTopmostState(nint blackHwnd)
     {
@@ -177,7 +174,15 @@ public sealed class ZOrderKeeper : IDisposable
             return false;
         }
 
-        if (!User32.GetWindowRect(foregroundHwnd, out var rect))
+        // DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)は、最大化ウィンドウ等で
+        // 生じる不可視のリサイズ境界を含まない実際の可視範囲を返す。GetWindowRectだと
+        // この不可視境界分だけ隣接モニターにはみ出し、誤って重なり判定してしまうことがある。
+        // 失敗した場合(古いOS等)はGetWindowRectにフォールバックする。
+        RECT rect;
+        var hr = User32.DwmGetWindowAttribute(
+            foregroundHwnd, User32.DWMWA_EXTENDED_FRAME_BOUNDS, out rect, Marshal.SizeOf<RECT>());
+
+        if (hr != 0 && !User32.GetWindowRect(foregroundHwnd, out rect))
         {
             return false;
         }

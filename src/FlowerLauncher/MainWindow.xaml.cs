@@ -1,18 +1,21 @@
 using System.Windows;
+using System.Windows.Controls;
 using FlowerLauncher.Core;
 using FlowerLauncher.Core.Models;
+using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
 
 namespace FlowerLauncher;
 
 /// <summary>
-/// メインウィンドウ。現時点では動作確認用の暫定UI(exeパス直接入力)を
-/// 「メイン」タブに配置している。タイトル一覧(アイコン+2段表示、追加/編集ダイアログ)への
-/// 置き換えは別途対応予定。「設定」タブは将来の設定画面用のプレースホルダー。
+/// メインウィンドウ。タイトル一覧・追加/編集・起動モード・ディスプレイ選択・起動ボタンを配置する。
+/// ナビゲーションはNavigation Rail(左側)で「メイン」/「設定」を切り替える。
 /// </summary>
 public partial class MainWindow : Window
 {
     private readonly DisplayManager _displayManager = new();
+    private readonly SettingsStore _settingsStore = new();
+    private LauncherSettings _settings = new();
     private LaunchOrchestrator? _orchestrator;
     private bool _isInitializing = true;
 
@@ -20,10 +23,44 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        // NavRailの初期選択はXAMLで指定せず、ここで(全コントロールが接続された後に)行う。
+        // XAML側でSelectedIndexを指定すると、InitializeComponent実行中にSelectionChangedが
+        // 発火してしまい、後方で宣言されているMainPagePanel/SettingsPagePanelがまだ
+        // 接続されておらずNullReferenceExceptionになるため。
+        NavRail.SelectedIndex = 0;
+
         Closing += OnClosing;
 
+        LoadSettings();
         LoadDisplays();
+
         _isInitializing = false;
+    }
+
+    private void LoadSettings()
+    {
+        _settings = _settingsStore.Load();
+
+        WindowedRadioButton.IsChecked = _settings.LauncherSettingsOptions.Mode == LaunchMode.Windowed;
+        BorderlessRadioButton.IsChecked = _settings.LauncherSettingsOptions.Mode == LaunchMode.Borderless;
+
+        RefreshTitleList();
+    }
+
+    private void SaveSettings() => _settingsStore.Save(_settings);
+
+    private void RefreshTitleList()
+    {
+        var selectedId = (TitleListBox.SelectedItem as GameTitle)?.Id;
+
+        TitleListBox.ItemsSource = null;
+        TitleListBox.ItemsSource = _settings.Titles;
+
+        // 選択の復元優先順位: 直前の選択 > 前回終了時の選択(LastSelectedTitleId) > 先頭
+        var targetId = selectedId ?? _settings.LauncherSettingsOptions.LastSelectedTitleId;
+        var index = targetId is not null ? _settings.Titles.FindIndex(t => t.Id == targetId) : -1;
+
+        TitleListBox.SelectedIndex = index >= 0 ? index : (_settings.Titles.Count > 0 ? 0 : -1);
     }
 
     private void LoadDisplays()
@@ -33,10 +70,11 @@ public partial class MainWindow : Window
         {
             DisplayComboBox.Items.Add($"{display.Index + 1} {display.DeviceString}");
         }
-        if (DisplayComboBox.Items.Count > 0)
-        {
-            DisplayComboBox.SelectedIndex = 0;
-        }
+
+        var savedIndex = _settings.LauncherSettingsOptions.DisplayIndex;
+        DisplayComboBox.SelectedIndex = savedIndex >= 0 && savedIndex < DisplayComboBox.Items.Count
+            ? savedIndex
+            : (DisplayComboBox.Items.Count > 0 ? 0 : -1);
     }
 
     /// <summary>
@@ -64,27 +102,86 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnBrowseClick(object sender, RoutedEventArgs e)
+    private void OnNavSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (MainPagePanel is null || SettingsPagePanel is null)
+        {
+            return; // InitializeComponent中の早期発火に対する安全策
+        }
+
+        var isSettings = NavRail.SelectedIndex == 1;
+        MainPagePanel.Visibility = isSettings ? Visibility.Collapsed : Visibility.Visible;
+        SettingsPagePanel.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnTitleSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        if (TitleListBox.SelectedItem is GameTitle title)
+        {
+            _settings.LauncherSettingsOptions.LastSelectedTitleId = title.Id;
+            SaveSettings();
+        }
+    }
+
+    private async void OnAddClick(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "実行ファイル (*.exe)|*.exe" };
-        if (dialog.ShowDialog(this) == true)
+        if (dialog.ShowDialog(this) != true)
         {
-            ExePathTextBox.Text = dialog.FileName;
+            return;
         }
+
+        var initialName = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(dialog.FileName)) ?? string.Empty;
+        var content = new AddTitleDialogContent(initialName);
+        var result = await DialogHost.Show(content, "RootDialogHost");
+
+        if (result is not string name || string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        var newTitle = new GameTitle { Name = name, ExePath = dialog.FileName };
+        _settings.Titles.Add(newTitle);
+        _settings.LauncherSettingsOptions.LastSelectedTitleId = newTitle.Id;
+        SaveSettings();
+        RefreshTitleList();
+    }
+
+    private void OnEditClick(object sender, RoutedEventArgs e)
+    {
+        var editWindow = new TitleEditWindow(_settings.Titles) { Owner = this };
+        if (editWindow.ShowDialog() != true || editWindow.Result is null)
+        {
+            return;
+        }
+
+        _settings.Titles = editWindow.Result;
+        SaveSettings();
+        RefreshTitleList();
     }
 
     private void OnLaunchClick(object sender, RoutedEventArgs e)
     {
         if (_orchestrator is { IsRunning: true })
         {
-            SetStatus("既に起動中です。");
+            ShowStatus("既に起動中です。");
             return;
         }
 
-        var exePath = ExePathTextBox.Text.Trim();
-        if (string.IsNullOrEmpty(exePath) || !System.IO.File.Exists(exePath))
+        if (TitleListBox.SelectedItem is not GameTitle selectedTitle)
         {
-            SetStatus("実行ファイルのパスが不正です。");
+            ShowStatus("タイトルを選択してください。");
+            return;
+        }
+
+        if (string.IsNullOrEmpty(selectedTitle.ExePath) || !System.IO.File.Exists(selectedTitle.ExePath))
+        {
+            ShowStatus("実行ファイルが見つかりません。編集画面でパスを確認してください。");
             return;
         }
 
@@ -98,13 +195,13 @@ public partial class MainWindow : Window
 
         if (mode == LaunchMode.Borderless && display is null)
         {
-            SetStatus("ディスプレイを選択してください。");
+            ShowStatus("ディスプレイを選択してください。");
             return;
         }
 
         // IBackgroundOverlayのWPF実装(WpfBackgroundOverlay)をファクトリとして注入する
         _orchestrator = new LaunchOrchestrator(bounds => new WpfBackgroundOverlay(bounds));
-        _orchestrator.StatusChanged += (_, message) => SetStatus(message);
+        _orchestrator.StatusChanged += (_, message) => ShowStatus(message);
         _orchestrator.TemporaryDesktopStateChanged += (_, isRestored) =>
         {
             MinimizeRestoreButton.Content = isRestored ? "復元" : "最小化(デスクトップ解像度へ)";
@@ -120,13 +217,13 @@ public partial class MainWindow : Window
 
         try
         {
-            _orchestrator.Launch(exePath, mode, display);
+            _orchestrator.Launch(selectedTitle.ExePath, mode, display);
             LaunchButton.Content = "終了待機中...";
             MinimizeRestoreButton.IsEnabled = true;
         }
         catch (Exception ex)
         {
-            SetStatus($"起動に失敗しました: {ex.Message}");
+            ShowStatus($"起動に失敗しました: {ex.Message}");
         }
     }
 
@@ -138,18 +235,24 @@ public partial class MainWindow : Window
         }
 
         var mode = BorderlessRadioButton.IsChecked == true ? LaunchMode.Borderless : LaunchMode.Windowed;
+        _settings.LauncherSettingsOptions.Mode = mode;
+        SaveSettings();
+
         _orchestrator?.SwitchMode(mode);
     }
 
-    private void OnDisplaySelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    private void OnDisplaySelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_isInitializing)
         {
             return;
         }
 
-        var displays = _displayManager.GetDisplays();
         var selectedIndex = DisplayComboBox.SelectedIndex;
+        _settings.LauncherSettingsOptions.DisplayIndex = selectedIndex;
+        SaveSettings();
+
+        var displays = _displayManager.GetDisplays();
         if (selectedIndex >= 0 && selectedIndex < displays.Count)
         {
             _orchestrator?.SetDisplay(displays[selectedIndex]);
@@ -160,7 +263,7 @@ public partial class MainWindow : Window
     {
         if (_orchestrator is not { IsRunning: true })
         {
-            SetStatus("ゲームが起動していません。");
+            ShowStatus("ゲームが起動していません。");
             return;
         }
 
@@ -174,8 +277,8 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SetStatus(string message)
+    private void ShowStatus(string message)
     {
-        StatusTextBlock.Text = $"[{DateTime.Now:HH:mm:ss}] {message}";
+        StatusSnackbar.MessageQueue?.Enqueue(message);
     }
 }

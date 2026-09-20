@@ -34,6 +34,10 @@ public class LauncherOptions
 
     [JsonPropertyName("displayIndex")]
     public int DisplayIndex { get; set; } = 0;
+
+    /// <summary>最後に選択していたタイトルのId。次回起動時の選択復元に使う。</summary>
+    [JsonPropertyName("lastSelectedTitleId")]
+    public string? LastSelectedTitleId { get; set; }
 }
 
 /// <summary>

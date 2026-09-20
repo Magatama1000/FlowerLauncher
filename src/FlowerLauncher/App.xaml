@@ -10,7 +10,10 @@
                   MaterialDesign3.Defaults.xaml でMD3のスタイルを使用する。
                   公式にも「開発中」と明記されている点に留意(将来的な破壊的変更の可能性あり)。
                 -->
-                <materialDesign:BundledTheme BaseTheme="Light" PrimaryColor="Red" SecondaryColor="Pink" />
+                <materialDesign:CustomColorTheme BaseTheme="Light"
+                                                 PrimaryColor="#984061"
+                                                 SecondaryColor="#75565F"
+                                                 ColorAdjustment="{materialDesign:ColorAdjustment}" />
                 <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.NavigationRail.xaml" />
             </ResourceDictionary.MergedDictionaries>

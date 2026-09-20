@@ -22,10 +22,17 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- アプリタイトル欄 -->
-            <materialDesign:ColorZone Grid.Row="0" Mode="PrimaryMid" Padding="16,12">
-                <TextBlock Text="Flower Launcher" Style="{DynamicResource MaterialDesignHeadline6TextBlock}"/>
-            </materialDesign:ColorZone>
+            <!-- アプリタイトル欄 (MD3 TopAppBar スタイル) -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource MaterialDesign.Brush.Background}"
+                    BorderBrush="{DynamicResource MaterialDesign.Brush.Divider}"
+                    BorderThickness="0,0,0,1"
+                    Padding="20,12">
+                <TextBlock Text="Flower Launcher"
+                           Foreground="{DynamicResource MaterialDesign.Brush.Primary}"
+                           FontWeight="SemiBold"
+                           Style="{DynamicResource MaterialDesignHeadline6TextBlock}"/>
+            </Border>
 
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
@@ -34,54 +41,50 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Navigation Rail -->
-                <ListBox x:Name="NavRail" Grid.Column="0" Width="84"
+                <ListBox x:Name="NavRail" Grid.Column="0" Width="80"
                          ItemContainerStyle="{StaticResource MaterialDesign3.NavigationRailListBoxItem}"
                          SelectionChanged="OnNavSelectionChanged">
-                    <ListBoxItem>
-                        <StackPanel HorizontalAlignment="Center" Margin="0,8">
-                            <materialDesign:PackIcon Kind="GamepadVariant" Width="24" Height="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="メイン" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/>
-                        </StackPanel>
-                    </ListBoxItem>
-                    <ListBoxItem>
-                        <StackPanel HorizontalAlignment="Center" Margin="0,8">
-                            <materialDesign:PackIcon Kind="Cog" Width="24" Height="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="設定" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/>
-                        </StackPanel>
-                    </ListBoxItem>
+                    <ListBoxItem Content="メイン"
+                                 materialDesign:NavigationRailAssist.SelectedIcon="GamepadVariant"
+                                 materialDesign:NavigationRailAssist.UnselectedIcon="GamepadVariantOutline"/>
+                    <ListBoxItem Content="設定"
+                                 materialDesign:NavigationRailAssist.SelectedIcon="Cog"
+                                 materialDesign:NavigationRailAssist.UnselectedIcon="CogOutline"/>
                 </ListBox>
 
                 <!-- コンテンツ領域 -->
                 <Grid Grid.Column="1">
                     <StackPanel x:Name="MainPagePanel" Margin="16">
 
-                        <TextBlock Text="タイトル選択" Style="{DynamicResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,4"/>
-                        <Border BorderBrush="{DynamicResource MaterialDesign.Brush.Foreground}" BorderThickness="1" Opacity="0.9" Height="180">
+                        <TextBlock Text="タイトル選択" Style="{DynamicResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,6"/>
+                        <materialDesign:Card Height="180" UniformCornerRadius="12" materialDesign:ElevationAssist.Elevation="Dp1" Margin="0,0,0,10">
                             <ListBox x:Name="TitleListBox" SelectionChanged="OnTitleSelectionChanged">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="4,6">
+                                        <Grid Margin="6,6">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <Image Grid.Column="0" Width="28" Height="28" Margin="0,0,10,0"
+                                            <Image Grid.Column="0" Width="32" Height="32" Margin="0,0,10,0"
                                                    Source="{Binding ExePath, Converter={StaticResource ExePathToIconConverter}}"/>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
-                                                <TextBlock Text="{Binding ExePath}" FontSize="10" Opacity="0.6"
+                                                <TextBlock Text="{Binding ExePath}" FontSize="11" Opacity="0.6"
                                                            TextTrimming="CharacterEllipsis"/>
                                             </StackPanel>
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                        </Border>
+                        </materialDesign:Card>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,16">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
                             <Button Content="＋追加" Style="{DynamicResource MaterialDesignOutlinedButton}"
+                                    materialDesign:ButtonAssist.CornerRadius="18"
                                     Click="OnAddClick" Margin="0,0,8,0"/>
                             <Button Content="✎編集" Style="{DynamicResource MaterialDesignOutlinedButton}"
+                                    materialDesign:ButtonAssist.CornerRadius="18"
                                     Click="OnEditClick"/>
                         </StackPanel>
 
@@ -100,10 +103,14 @@
                                   SelectionChanged="OnDisplaySelectionChanged"/>
 
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <Button x:Name="LaunchButton" Content="起動" Style="{DynamicResource MaterialDesignRaisedButton}"
-                                    Click="OnLaunchClick" Margin="0,0,8,0"/>
+                            <Button x:Name="LaunchButton" Content="起動"
+                                    Style="{DynamicResource MaterialDesignRaisedButton}"
+                                    materialDesign:ButtonAssist.CornerRadius="20"
+                                    MinWidth="100"
+                                    Click="OnLaunchClick" Margin="0,0,10,0"/>
                             <Button x:Name="MinimizeRestoreButton" Content="最小化(デスクトップ解像度へ)"
                                     Style="{DynamicResource MaterialDesignOutlinedButton}"
+                                    materialDesign:ButtonAssist.CornerRadius="20"
                                     Click="OnMinimizeRestoreClick" IsEnabled="False"/>
                         </StackPanel>
                     </StackPanel>

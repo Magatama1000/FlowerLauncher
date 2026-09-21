@@ -16,12 +16,39 @@
 
 - .NET 10 (WPF)
 - UIライブラリ: [MaterialDesignInXamlToolkit](https://github.com/MaterialDesignInXAML/MaterialDesignInXamlToolkit) (MIT License、WPF)
+- インストーラー/自動アップデート: [Velopack](https://github.com/velopack/velopack) (MIT License)
 
 ## ビルド
 
 ```
 dotnet build
 ```
+
+## リリースパッケージの作成(Velopack)
+
+初回のみ、`vpk` CLIをインストールしておく。
+
+```
+dotnet tool install -g vpk
+```
+
+フレームワーク依存でビルドし、`vpk pack`でインストーラー・アップデートパッケージ・
+セルフアップデート対応のポータブル版を生成する。`--framework`で.NETランタイムを
+bootstrapping対象に指定しているので、未インストール環境でも自動導入される。
+
+```
+dotnet publish src/FlowerLauncher/FlowerLauncher.csproj -c Release -r win-x64 --no-self-contained -o publish
+
+vpk pack `
+  --packId FlowerLauncher `
+  --packVersion <バージョン番号> `
+  --packDir publish `
+  --mainExe FlowerLauncher.exe `
+  --framework net10.0-x64-desktop
+```
+
+生成物は `Releases` フォルダに出力される(インストーラー・ポータブル版・アップデート用パッケージ一式)。
+GitHub Releasesへのアップロードには `vpk upload github` が利用できる。
 
 ## ライセンス
 

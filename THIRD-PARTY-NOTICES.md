@@ -34,3 +34,11 @@ SOFTWARE.
 ```
 
 Material Design Icons(アイコンパック、MaterialDesignThemesに同梱)についても同リポジトリの配布物に含まれます。個別のアイコンライセンス条件は [Material Design Icons](https://materialdesignicons.com/) を参照してください。
+
+## Velopack
+
+- リポジトリ: https://github.com/velopack/velopack
+- ライセンス: MIT License
+- 用途: インストーラー作成・自動アップデート
+
+正式なライセンス全文は上記リポジトリの LICENSE ファイルを参照してください。

@@ -22,6 +22,18 @@
   <ItemGroup>
     <!-- MaterialDesignInXamlToolkit (MIT License) -->
     <PackageReference Include="MaterialDesignThemes" Version="5.*" />
+    <!-- Velopack (MIT License): インストーラー・自動アップデート -->
+    <PackageReference Include="Velopack" Version="0.0.*" />
+  </ItemGroup>
+
+  <!--
+    VelopackApp.Build().Run() をWPFのApplication.Run()より前に呼ぶため、
+    独自のMain(Program.cs)を使う。App.xamlの既定のビルドアクション(ApplicationDefinition)は
+    自動でMainを生成してしまうため、Pageに変更して自動生成を無効化する。
+  -->
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
   </ItemGroup>
 
 </Project>

@@ -6,3 +6,7 @@ obj/
 
 ## 実行時に生成される設定ファイル(開発中のテスト用)
 settings.json
+
+##発行用フォルダ
+publish/
+Releases/

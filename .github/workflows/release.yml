@@ -51,3 +51,5 @@ jobs:
           --token ${{ secrets.GITHUB_TOKEN }}
           --outputDir Releases
           --publish
+          --releaseName "FlowerLauncher ${{ steps.version.outputs.version }}"
+          --tag ${{ github.ref_name }}

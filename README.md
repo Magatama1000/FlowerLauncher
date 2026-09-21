@@ -25,4 +25,4 @@ dotnet build
 
 ## ライセンス
 
-MIT License (予定)。依存ライブラリのライセンスは `THIRD-PARTY-NOTICES.md` を参照してください。
+MIT License。全文は [`LICENSE`](./LICENSE) を参照してください。依存ライブラリのライセンスは `THIRD-PARTY-NOTICES.md` を参照してください。

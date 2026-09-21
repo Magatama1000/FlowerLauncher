@@ -19,7 +19,7 @@
             </ResourceDictionary.MergedDictionaries>
 
             <!-- Navigation Rail 選択カプセル用ブラシ。初期値はライト用。
-                 実際の色は App.xaml.cs でテーマに応じて動的に差し替える。 -->
+                 実際の色は MainWindow.xaml.cs の ApplyTheme() でテーマに応じて動的に差し替える。 -->
             <SolidColorBrush x:Key="NavSelectionCapsuleBrush" Color="#E8C9D3" />
         </ResourceDictionary>
     </Application.Resources>

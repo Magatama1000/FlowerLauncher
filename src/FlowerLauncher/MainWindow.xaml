@@ -13,9 +13,11 @@
         WindowStartupLocation="CenterScreen">
     <Window.Resources>
         <local:ExePathToIconConverter x:Key="ExePathToIconConverter"/>
-        <!-- Navigation Rail 用スタイル: カプセル(選択時背景)にテーマカラーを適用 -->
+        <!-- Navigation Rail 用スタイル: カプセル(選択時背景)にテーマカラーを適用。
+             ライト=薄いピンク系・ダーク=適度に沈んだワイン系となるよう、
+             App.xaml.cs でテーマに応じて差し替えるブラシを参照する。 -->
         <Style x:Key="ThemedNavRailListBoxItem" TargetType="ListBoxItem" BasedOn="{StaticResource MaterialDesign3.NavigationRailListBoxItem}">
-            <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Primary.Light}"/>
+            <Setter Property="Background" Value="{DynamicResource NavSelectionCapsuleBrush}"/>
         </Style>
     </Window.Resources>
 

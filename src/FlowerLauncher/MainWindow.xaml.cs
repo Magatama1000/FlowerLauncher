@@ -74,6 +74,13 @@ public partial class MainWindow : Window
         };
         currentTheme.SetBaseTheme(baseTheme);
         paletteHelper.SetTheme(currentTheme);
+
+        // Navigation Rail 選択カプセル用ブラシをテーマに応じて差し替える。
+        // ライト: 背景(#F1F1F1)に馴染む薄いピンク系 / ダーク: 適度に沈んだワイン系
+        var capsuleColor = baseTheme == BaseTheme.Dark
+            ? Color.FromRgb(0xA8, 0x4E, 0x6F)   // ダーク: Primary.Dark 相当
+            : Color.FromRgb(0xE8, 0xC9, 0xD3);  // ライト: 背景に馴染む薄いピンク系
+        Application.Current.Resources["NavSelectionCapsuleBrush"] = new SolidColorBrush(capsuleColor);
     }
 
     /// <summary>Windows のダークモード設定を読み取る。</summary>

@@ -1,6 +1,6 @@
 using System.Text.Json;
 using FlowerLauncher.Core.Models;
-using Velopack;
+using Velopack.Locators;
 
 namespace FlowerLauncher.Core;
 

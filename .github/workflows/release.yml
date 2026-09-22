@@ -6,6 +6,16 @@ on:
     tags:
       - 'v*.*.*'
 
+# vpk upload github がGITHUB_TOKENでリリースを作成・アップロードできるようにする
+permissions:
+  contents: write
+
+# FlowerLauncher.Core.csproj / FlowerLauncher.csproj で参照しているVelopackパッケージと
+# 同じバージョンをCLI(vpk)側でも使う(vpk CLIとVelopackライブラリのバージョン不一致による
+# 互換性警告・問題を避けるため、dnxでこのバージョンを明示的に指定して実行する)
+env:
+  VPK_VERSION: 1.2.0
+
 jobs:
   release:
     runs-on: windows-latest
@@ -25,18 +35,25 @@ jobs:
           $version = $tag.TrimStart('v')
           echo "version=$version" >> $env:GITHUB_OUTPUT
 
-      - name: Install vpk
-        run: dotnet tool install -g vpk
-
       - name: Publish (framework-dependent)
         run: >
           dotnet publish src/FlowerLauncher/FlowerLauncher.csproj
           -c Release -r win-x64 --no-self-contained
           -o publish
 
+      # デルタ(差分)パッケージを生成するため、pack前に直前の最新リリースをダウンロードしておく。
+      # 初回リリース時はダウンロード対象がなく失敗するため continue-on-error で許容する。
+      - name: Download previous release (for delta packages)
+        continue-on-error: true
+        run: >
+          dnx vpk --version ${{ env.VPK_VERSION }} download github
+          --repoUrl ${{ github.server_url }}/${{ github.repository }}
+          --token ${{ secrets.GITHUB_TOKEN }}
+          --outputDir Releases
+
       - name: Pack with Velopack
         run: >
-          vpk pack
+          dnx vpk --version ${{ env.VPK_VERSION }} pack
           --packId FlowerLauncher
           --packVersion ${{ steps.version.outputs.version }}
           --packDir publish
@@ -46,7 +63,7 @@ jobs:
 
       - name: Upload to GitHub Releases
         run: >
-          vpk upload github
+          dnx vpk --version ${{ env.VPK_VERSION }} upload github
           --repoUrl ${{ github.server_url }}/${{ github.repository }}
           --token ${{ secrets.GITHUB_TOKEN }}
           --outputDir Releases

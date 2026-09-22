@@ -17,6 +17,9 @@
 
   <ItemGroup>
     <PackageReference Include="System.Drawing.Common" Version="9.*" />
+    <!-- Velopack (MIT License): 設定ファイルの保存先解決(RootAppDir)に使用。
+         vpk CLIとの互換性警告を避けるため、CLIと同じバージョンに固定する。 -->
+    <PackageReference Include="Velopack" Version="1.2.0" />
   </ItemGroup>
 
 </Project>

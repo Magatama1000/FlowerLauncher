@@ -26,20 +26,28 @@ dotnet build
 
 ## リリースパッケージの作成(Velopack)
 
-初回のみ、`vpk` CLIをインストールしておく。
+`vpk` CLIは、プロジェクトが参照している`Velopack`パッケージと**同じバージョン**を使うこと
+(バージョンが食い違うと互換性の警告が出る)。`dnx`コマンドでバージョンを指定して都度実行すれば、
+グローバルインストールしたCLIのバージョンを個別に管理する必要がなくなる。
 
 ```
-dotnet tool install -g vpk
+dnx vpk --version 1.2.0 --help
 ```
 
 フレームワーク依存でビルドし、`vpk pack`でインストーラー・アップデートパッケージ・
 セルフアップデート対応のポータブル版を生成する。`--framework`で.NETランタイムを
 bootstrapping対象に指定しているので、未インストール環境でも自動導入される。
 
+2回目以降のリリースでは、`vpk pack`の前に直前の最新リリースを`vpk download`しておくと、
+アップデートが差分(デルタ)パッケージになり、ユーザーのダウンロード量を抑えられる。
+
 ```
 dotnet publish src/FlowerLauncher/FlowerLauncher.csproj -c Release -r win-x64 --no-self-contained -o publish
 
-vpk pack `
+# 初回リリースはダウンロード対象がないため省略可
+dnx vpk --version 1.2.0 download github --repoUrl https://github.com/<owner>/<repo>
+
+dnx vpk --version 1.2.0 pack `
   --packId FlowerLauncher `
   --packVersion <バージョン番号> `
   --packDir publish `
@@ -48,7 +56,16 @@ vpk pack `
 ```
 
 生成物は `Releases` フォルダに出力される(インストーラー・ポータブル版・アップデート用パッケージ一式)。
-GitHub Releasesへのアップロードには `vpk upload github` が利用できる。
+GitHub Releasesへのアップロードには `vpk upload github` が利用できる(`--token`にPATが必要)。
+
+`v1.2.3`のようなタグをpushすると、`.github/workflows/release.yml`が上記一連の処理を
+自動実行し、GitHub Releasesへ公開する。
+
+## 設定ファイルの保存先
+
+`settings.json`はVelopackの`RootAppDir`(インストール版は`current`フォルダの1つ上、
+ポータブル版はポータブルフォルダ自身)に保存される。`current`フォルダはアップデートのたびに
+丸ごと入れ替わるため、そこに設定を置かないことでアップデート後も設定が保持される。
 
 ## ライセンス
 

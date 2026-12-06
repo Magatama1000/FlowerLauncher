@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using FlowerLauncher.Core.Native;
 
 namespace FlowerLauncher.Core;
@@ -24,6 +26,7 @@ public sealed class BorderlessController : IDisposable
 
     private nint _targetHwnd;
     private nint _originalStyle;
+    private bool _originalTopMost;
     private Rectangle _originalWindowRect;
     private bool _isApplied;
 
@@ -56,10 +59,21 @@ public sealed class BorderlessController : IDisposable
             return;
         }
 
-        _targetHwnd = hwnd;
-        _originalStyle = User32.GetWindowLongPtr(hwnd, Constants.GWL_STYLE);
+        // 前回の解除が途中で失敗していた場合も、元のスタイルと位置を保持して再試行する。
+        Remove(refreshGame: false);
+        _restoreCorrectionTimer?.Dispose();
+        _restoreCorrectionTimer = null;
 
-        User32.GetWindowRect(hwnd, out var originalRect);
+        var originalStyle = GetWindowStyle(hwnd, Constants.GWL_STYLE);
+        var originalTopMost = IsTopMost(hwnd);
+        if (!User32.GetWindowRect(hwnd, out var originalRect))
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        }
+
+        _targetHwnd = hwnd;
+        _originalStyle = originalStyle;
+        _originalTopMost = originalTopMost;
         _originalWindowRect = new Rectangle(
             originalRect.Left, originalRect.Top, originalRect.Width, originalRect.Height);
 
@@ -72,7 +86,7 @@ public sealed class BorderlessController : IDisposable
             & ~Constants.WS_MAXIMIZEBOX)
             | Constants.WS_POPUP;
 
-        User32.SetWindowLongPtr(hwnd, Constants.GWL_STYLE, newStyle);
+        SetWindowStyle(hwnd, newStyle);
 
         UpdateLayout(displayBounds, clientSize, targetResolutionSize);
 
@@ -97,8 +111,7 @@ public sealed class BorderlessController : IDisposable
         var x = displayBounds.Left + (targetResolutionSize.Width - clientSize.Width) / 2;
         var y = displayBounds.Top + (targetResolutionSize.Height - clientSize.Height) / 2;
 
-        User32.SetWindowPos(_targetHwnd, 0, x, y, clientSize.Width, clientSize.Height,
-            Constants.SWP_NOZORDER | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED);
+        SetWindowBounds(_targetHwnd, new Rectangle(x, y, clientSize.Width, clientSize.Height));
 
         var needsBlackBackground = targetResolutionSize != clientSize;
 
@@ -124,27 +137,63 @@ public sealed class BorderlessController : IDisposable
     /// <summary>
     /// ボーダーレス化を解除し、元のウィンドウスタイルに戻す。
     /// </summary>
-    public void Remove()
+    public void Remove() => Remove(refreshGame: true);
+
+    internal void Remove(bool refreshGame)
     {
-        if (!_isApplied)
+        var wasApplied = _isApplied;
+        _isApplied = false;
+        try
         {
+            try
+            {
+                _zOrderKeeper?.Dispose();
+                _zOrderKeeper = null;
+            }
+            finally
+            {
+                _blackWindow?.Dispose();
+                _blackWindow = null;
+            }
+        }
+        finally
+        {
+            RestoreWindow(refreshGame && wasApplied);
+        }
+    }
+
+    private void RestoreWindow(bool refreshGame)
+    {
+        var hwnd = _targetHwnd;
+        if (hwnd == 0 || !User32.IsWindow(hwnd))
+        {
+            _targetHwnd = 0;
             return;
         }
-
-        _zOrderKeeper?.Dispose();
-        _zOrderKeeper = null;
-
-        _blackWindow?.Dispose();
-        _blackWindow = null;
-
-        if (_targetHwnd != 0)
+        if (User32.IsHungAppWindow(hwnd))
         {
-            User32.SetWindowLongPtr(_targetHwnd, Constants.GWL_STYLE, _originalStyle);
-            User32.SetWindowPos(_targetHwnd, 0,
-                _originalWindowRect.X, _originalWindowRect.Y,
-                _originalWindowRect.Width, _originalWindowRect.Height,
-                Constants.SWP_NOZORDER | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED);
+            throw new InvalidOperationException("ゲームが応答していないためウィンドウを復元できません。");
+        }
 
+        var rect = _originalWindowRect;
+        SetWindowStyle(hwnd, _originalStyle);
+        if (IsTopMost(hwnd) == _originalTopMost)
+        {
+            SetWindowBounds(hwnd, rect);
+        }
+        else
+        {
+            var order = _originalTopMost ? Constants.HWND_TOPMOST : Constants.HWND_NOTOPMOST;
+            if (!User32.SetWindowPos(hwnd, order, rect.X, rect.Y, rect.Width, rect.Height,
+                Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED))
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
+            }
+        }
+        _targetHwnd = 0;
+
+        if (refreshGame)
+        {
             // DirectX9世代のゲームは、ウィンドウサイズをプログラム的に変更しても
             // 内部のバックバッファが追従せず、余白がグレーになることがある。
             // 最小化→復元を挟むことで再描画のきっかけを与える(既知の回避策)。
@@ -152,29 +201,60 @@ public sealed class BorderlessController : IDisposable
             // ただし、一部のタイトルはフォーカス復帰時にデバイスを再初期化し、
             // その際デスクトップ解像度いっぱいに自己リサイズしてしまうことがある。
             // そのため、少し間を置いてから元のサイズを再度強制適用して上書きする。
-            var hwndToRestore = _targetHwnd;
-            var rectToRestore = _originalWindowRect;
-
-            User32.ShowWindow(hwndToRestore, Constants.SW_MINIMIZE);
-            User32.ShowWindow(hwndToRestore, Constants.SW_RESTORE);
+            User32.ShowWindow(hwnd, Constants.SW_MINIMIZE);
+            User32.ShowWindow(hwnd, Constants.SW_RESTORE);
 
             _restoreCorrectionTimer?.Dispose();
             _restoreCorrectionTimer = _scheduler.ScheduleDelayed(TimeSpan.FromMilliseconds(400), () =>
             {
-                User32.SetWindowPos(hwndToRestore, 0,
-                    rectToRestore.X, rectToRestore.Y,
-                    rectToRestore.Width, rectToRestore.Height,
-                    Constants.SWP_NOZORDER | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED);
+                if (User32.IsWindow(hwnd) && !User32.IsHungAppWindow(hwnd) &&
+                    !User32.SetWindowPos(hwnd, 0, rect.X, rect.Y, rect.Width, rect.Height,
+                        Constants.SWP_NOZORDER | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED))
+                {
+                    AppLogger.LogError("復元後のウィンドウ位置の補正に失敗しました",
+                        new Win32Exception(Marshal.GetLastPInvokeError()));
+                }
             });
         }
+    }
 
-        _isApplied = false;
-        _targetHwnd = 0;
+    private static bool IsTopMost(nint hwnd) =>
+        (GetWindowStyle(hwnd, Constants.GWL_EXSTYLE) & Constants.WS_EX_TOPMOST) != 0;
+
+    private static nint GetWindowStyle(nint hwnd, int index)
+    {
+        var style = User32.GetWindowLongPtr(hwnd, index);
+        var error = Marshal.GetLastPInvokeError();
+        if (style == 0 && error != 0)
+        {
+            throw new Win32Exception(error);
+        }
+        return style;
+    }
+
+    private static void SetWindowStyle(nint hwnd, nint style)
+    {
+        var previousStyle = User32.SetWindowLongPtr(hwnd, Constants.GWL_STYLE, style);
+        var error = Marshal.GetLastPInvokeError();
+        if (previousStyle == 0 && error != 0)
+        {
+            throw new Win32Exception(error);
+        }
+    }
+
+    private static void SetWindowBounds(nint hwnd, Rectangle rect)
+    {
+        if (!User32.SetWindowPos(hwnd, 0, rect.X, rect.Y, rect.Width, rect.Height,
+            Constants.SWP_NOZORDER | Constants.SWP_NOACTIVATE | Constants.SWP_FRAMECHANGED))
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        }
     }
 
     public void Dispose()
     {
         _restoreCorrectionTimer?.Dispose();
-        Remove();
+        _restoreCorrectionTimer = null;
+        Remove(refreshGame: false);
     }
 }

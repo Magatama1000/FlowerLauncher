@@ -104,6 +104,11 @@ public sealed class ZOrderKeeper : IDisposable
 
     private void SyncZOrder()
     {
+        if (_fallbackTimer is null)
+        {
+            return; // 解除後に、既にUIスレッドへ送信済みの補正が実行された場合
+        }
+
         var blackHwnd = _getBlackWindowHandle();
         if (blackHwnd == 0 || _targetHwnd == 0)
         {

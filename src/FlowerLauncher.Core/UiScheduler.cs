@@ -35,11 +35,17 @@ public sealed class UiScheduler
 
             if (!token.IsCancellationRequested)
             {
-                _context.Post(_ => action(), null);
+                _context.Post(_ =>
+                {
+                    if (!token.IsCancellationRequested)
+                    {
+                        action();
+                    }
+                }, null);
             }
         }, token);
 
-        return cts;
+        return new ScheduledAction(cts);
     }
 
     /// <summary>一定間隔でUIスレッド上でactionを実行し続けるリピートタイマーを開始する。</summary>
@@ -50,4 +56,16 @@ public sealed class UiScheduler
 
     /// <summary>UIスレッドでactionを実行する(即時)。</summary>
     public void Post(Action action) => _context.Post(_ => action(), null);
+
+    private sealed class ScheduledAction(CancellationTokenSource cancellation) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (!cancellation.IsCancellationRequested)
+            {
+                cancellation.Cancel();
+                cancellation.Dispose();
+            }
+        }
+    }
 }

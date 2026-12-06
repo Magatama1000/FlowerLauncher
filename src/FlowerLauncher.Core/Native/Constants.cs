@@ -8,6 +8,7 @@ internal static class Constants
     // GetWindowLong / SetWindowLong の nIndex
     public const int GWL_STYLE = -16;
     public const int GWL_EXSTYLE = -20;
+    public const int WS_EX_TOPMOST = 0x00000008;
 
     // ウィンドウスタイル (WS_*)
     public const int WS_POPUP = unchecked((int)0x80000000);

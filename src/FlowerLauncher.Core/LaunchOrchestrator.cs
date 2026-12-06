@@ -38,9 +38,7 @@ public sealed class LaunchOrchestrator : IDisposable
     private WindowMonitor? _windowMonitor;
     private DisplayInfo? _display;
     private string? _originalDeviceName;
-    private Size _lastClientSize;
     private Size? _originalClientSize;
-    private bool _resolutionChanged;
 
     // 初回のウィンドウモード検知・適用が完了したかどうか。
     // 一度適用した後は、こちらがWS_POPUP化した結果をWindowMonitorが
@@ -128,9 +126,6 @@ public sealed class LaunchOrchestrator : IDisposable
         if (_hasAppliedOnce && _targetHwnd != 0 && CurrentMode == LaunchMode.Borderless
             && display is not null && display.DeviceName != previousDisplay?.DeviceName)
         {
-            // 前のディスプレイに適用していた一時的な解像度変更を元に戻してから、
-            // 新しいディスプレイへ切り替える
-            RestoreResolutionIfChanged();
             ApplyCurrentMode(_targetHwnd);
         }
     }
@@ -204,9 +199,10 @@ public sealed class LaunchOrchestrator : IDisposable
             {
                 return; // 既に処理済み
             }
-            RestoreResolutionIfChanged();
             SetTemporarilyRestored(true);
-            Report("最小化を検知し、一時的にデスクトップ解像度へ戻しました。");
+            Report(RestoreResolutionIfChanged()
+                ? "最小化を検知し、一時的にデスクトップ解像度へ戻しました。"
+                : "最小化後にデスクトップ解像度へ戻せませんでした。");
         }
         else
         {
@@ -215,8 +211,10 @@ public sealed class LaunchOrchestrator : IDisposable
                 return; // 既に処理済み、またはそもそも解像度変更なし
             }
             SetTemporarilyRestored(false);
-            ApplyCurrentMode(_targetHwnd);
-            Report("復元を検知し、ゲームの解像度に戻しました。");
+            if (!ApplyCurrentMode(_targetHwnd))
+            {
+                return;
+            }
 
             // EVENT_SYSTEM_MINIMIZEENDは、Windows自身の復元アニメーション/位置決めが
             // 完全に終わる前に発火することがある。その場合、こちらが位置を設定した直後に
@@ -317,78 +315,132 @@ public sealed class LaunchOrchestrator : IDisposable
         }, token);
     }
 
-    private void ApplyCurrentMode(nint hwnd)
+    private bool ApplyCurrentMode(nint hwnd)
     {
-        // クライアント領域のサイズは初回検知時のみ実測し、以降は使い回す。
-        // 一部のタイトルは解像度変更(特に最小化中の一時復元)を検知すると
-        // 自分自身のクライアント領域をデスクトップ解像度に合わせて自己リサイズしてしまい、
-        // 復元のたびに測り直すと誤ったサイズ(=デスクトップ解像度)を拾ってしまうため。
-        if (_originalClientSize is null)
-        {
-            User32.GetClientRect(hwnd, out var clientRect);
-            _originalClientSize = new Size(clientRect.Width, clientRect.Height);
-        }
-        _lastClientSize = _originalClientSize.Value;
-
         if (CurrentMode == LaunchMode.Windowed)
         {
-            _borderlessController.Remove();
-            RestoreResolutionIfChanged();
-            Report("ウィンドウモードで表示しています。");
-            return;
+            // 後からボーダーレス化したときにも、最初に検知したサイズを使う。
+            CaptureClientSize(hwnd);
+            var restored = TryReturnToWindowed(refreshGame: true);
+            Report(restored ? "ウィンドウモードで表示しています。" : "ウィンドウ表示または解像度を復元できませんでした。");
+            return restored;
         }
 
-        if (_display is null)
+        Size clientSize;
+        Size appliedSize;
+        try
         {
-            Report("ディスプレイが選択されていません。");
-            return;
-        }
+            var display = _display ?? throw new InvalidOperationException("ディスプレイが選択されていません。");
+            clientSize = CaptureClientSize(hwnd)
+                ?? throw new InvalidOperationException("ゲームのクライアント領域を取得できません。");
 
-        var available = _displayManager.GetAvailableResolutions(_display.DeviceName);
-        var current = _displayManager.GetCurrentResolution(_display.DeviceName);
-
-        var target = DisplayResolutionSelector.Select(
-            available, _lastClientSize.Width, _lastClientSize.Height, current.RefreshRate);
-
-        var targetSize = new Size(target.Width, target.Height);
-
-        if (targetSize != new Size(current.Width, current.Height))
-        {
-            _originalDeviceName ??= _display.DeviceName;
-            if (_displayManager.ChangeResolution(_display.DeviceName, target))
+            if (User32.IsHungAppWindow(hwnd))
             {
-                _resolutionChanged = true;
+                throw new InvalidOperationException("ゲームが応答していません。");
             }
-            else
+
+            if (_originalDeviceName is not null && _originalDeviceName != display.DeviceName &&
+                !RestoreResolutionIfChanged())
             {
-                Report("解像度の変更に失敗しました。");
+                throw new InvalidOperationException("前のディスプレイの解像度を復元できません。");
+            }
+
+            var available = _displayManager.GetAvailableResolutions(display.DeviceName);
+            var current = _displayManager.GetCurrentResolution(display.DeviceName);
+
+            var target = DisplayResolutionSelector.Select(
+                available, clientSize.Width, clientSize.Height, current.RefreshRate);
+
+            var targetSize = new Size(target.Width, target.Height);
+
+            if (targetSize != new Size(current.Width, current.Height))
+            {
+                if (!_displayManager.ChangeResolution(display.DeviceName, target))
+                {
+                    throw new InvalidOperationException("ディスプレイの解像度を変更できません。");
+                }
+                _originalDeviceName = display.DeviceName;
+            }
+
+            // 解像度変更"後"の実座標を取得する。WinFormsのScreenクラスは
+            // 変更直前の状態をキャッシュしていることがあり、特にセカンダリディスプレイで
+            // 座標がずれる原因になるため、Win32から直接取得する。
+            var displayBounds = _displayManager.GetDeviceBounds(display.DeviceName);
+            appliedSize = displayBounds.Size;
+            _borderlessController.Apply(hwnd, displayBounds, clientSize, appliedSize);
+
+            // 解像度変更のタイミングでWindowsが「全画面アプリ」とみなし、
+            // 自動的に最小化してしまうことがあるため、検知したら復元する
+            if (User32.IsIconic(hwnd))
+            {
+                User32.ShowWindow(hwnd, Constants.SW_RESTORE);
             }
         }
-
-        // 解像度変更"後"の実座標を取得する。WinFormsのScreenクラスは
-        // 変更直前の状態をキャッシュしていることがあり、特にセカンダリディスプレイで
-        // 座標がずれる原因になるため、Win32から直接取得する。
-        var displayBounds = _displayManager.GetDeviceBounds(_display.DeviceName);
-        _borderlessController.Apply(hwnd, displayBounds, _lastClientSize, targetSize);
-
-        // 解像度変更のタイミングでWindowsが「全画面アプリ」とみなし、
-        // 自動的に最小化してしまうことがあるため、検知したら復元する
-        if (User32.IsIconic(hwnd))
+        catch (Exception ex)
         {
-            User32.ShowWindow(hwnd, Constants.SW_RESTORE);
+            _positionCorrectionTimer?.Dispose();
+            _positionCorrectionTimer = null;
+            AppLogger.LogError("ボーダーレス化処理中にエラーが発生しました", ex);
+            var restored = TryReturnToWindowed(refreshGame: false);
+            Report(restored
+                ? "ボーダーレス化に失敗しました。ウィンドウ表示で続行します。"
+                : "ボーダーレス化に失敗し、ウィンドウまたは解像度を復元できませんでした。");
+            return false;
         }
 
-        Report($"ボーダーレス化しました({_lastClientSize.Width}x{_lastClientSize.Height} → {targetSize.Width}x{targetSize.Height})。");
+        Report($"ボーダーレス化しました({clientSize.Width}x{clientSize.Height} → {appliedSize.Width}x{appliedSize.Height})。");
+        return true;
     }
 
-    private void RestoreResolutionIfChanged()
+    private Size? CaptureClientSize(nint hwnd)
     {
-        if (_resolutionChanged && _originalDeviceName is not null)
+        // 解像度変更を検知して自己リサイズするゲームがあるため、初回のサイズを保持する。
+        if (_originalClientSize is null && User32.GetClientRect(hwnd, out var rect) &&
+            rect.Width > 0 && rect.Height > 0)
         {
-            _displayManager.RestoreResolution(_originalDeviceName);
-            _resolutionChanged = false;
-            _originalDeviceName = null; // 次回ディスプレイ切替時に正しい対象を追跡できるようにする
+            _originalClientSize = new Size(rect.Width, rect.Height);
         }
+        return _originalClientSize;
+    }
+
+    private bool TryReturnToWindowed(bool refreshGame)
+    {
+        // 解像度変更に伴う再配置の後で、ウィンドウの元の位置を復元する。
+        var resolutionRestored = RestoreResolutionIfChanged();
+        try
+        {
+            _borderlessController.Remove(refreshGame);
+            return resolutionRestored;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("ウィンドウの復元に失敗しました", ex);
+            return false;
+        }
+    }
+
+    private bool RestoreResolutionIfChanged()
+    {
+        if (_originalDeviceName is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            if (_displayManager.RestoreResolution(_originalDeviceName))
+            {
+                _originalDeviceName = null;
+                return true;
+            }
+            AppLogger.LogWarning($"ディスプレイの解像度を復元できませんでした: {_originalDeviceName}");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError($"ディスプレイの解像度の復元に失敗しました: {_originalDeviceName}", ex);
+        }
+        // ディスプレイ切断などから復帰したときに再試行できるように、対象名は保持する。
+        return false;
     }
 
     private void OnProcessExited(object? sender, EventArgs e)
@@ -400,14 +452,13 @@ public sealed class LaunchOrchestrator : IDisposable
             _positionCorrectionTimer?.Dispose();
             _positionCorrectionTimer = null;
             _windowMonitor?.Stop();
-            _borderlessController.Remove();
-            RestoreResolutionIfChanged();
+            var restored = TryReturnToWindowed(refreshGame: false);
             SetTemporarilyRestored(false);
             _originalClientSize = null;
             _hasAppliedOnce = false;
             _targetHwnd = 0;
 
-            Report("プロセスが終了しました。");
+            Report(restored ? "プロセスが終了しました。" : "プロセスは終了しましたが、表示設定の復元に失敗しました。");
             ProcessExited?.Invoke(this, EventArgs.Empty);
         }, null);
     }
@@ -419,7 +470,14 @@ public sealed class LaunchOrchestrator : IDisposable
         _transitionDelayCts?.Cancel();
         _positionCorrectionTimer?.Dispose();
         _windowMonitor?.Dispose();
-        _borderlessController.Dispose();
+        try
+        {
+            _borderlessController.Dispose();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("終了時のウィンドウの復元に失敗しました", ex);
+        }
         RestoreResolutionIfChanged();
 
         if (_process is { HasExited: false })

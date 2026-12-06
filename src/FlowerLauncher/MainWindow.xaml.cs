@@ -29,6 +29,11 @@ public partial class MainWindow : Window
 
         Closing += OnClosing;
 
+        _settingsStore.SaveFailed += (_, ex) =>
+            ShowStatus(_settingsStore.LastLoadStatus is SettingsLoadStatus.ReadFailed or SettingsLoadStatus.BackupFailed
+                ? "元の設定ファイルを保護するため、変更は保存されません。"
+                : $"設定の保存に失敗しました({ex.GetType().Name})。ログを確認してください。");
+
         LoadSettings();
         LoadDisplays();
 
@@ -38,6 +43,19 @@ public partial class MainWindow : Window
     private void LoadSettings()
     {
         _settings = _settingsStore.Load();
+
+        switch (_settingsStore.LastLoadStatus)
+        {
+            case SettingsLoadStatus.CorruptionBackedUp:
+                ShowStatus("設定ファイルが破損していたため初期状態で起動しました。元のファイルはバックアップ済みです。");
+                break;
+            case SettingsLoadStatus.BackupFailed:
+                ShowStatus("破損した設定ファイルをバックアップできませんでした。初期状態で起動し、変更は保存しません。");
+                break;
+            case SettingsLoadStatus.ReadFailed:
+                ShowStatus("設定ファイルを読み込めませんでした。初期状態で起動し、変更は保存しません。");
+                break;
+        }
 
         WindowedRadioButton.IsChecked = _settings.LauncherSettingsOptions.Mode == LaunchMode.Windowed;
         BorderlessRadioButton.IsChecked = _settings.LauncherSettingsOptions.Mode == LaunchMode.Borderless;
@@ -126,10 +144,28 @@ public partial class MainWindow : Window
         TitleListBox.SelectedIndex = index >= 0 ? index : (_settings.Titles.Count > 0 ? 0 : -1);
     }
 
+    /// <summary>
+    /// DisplayManager.GetDisplays()を例外から保護する。ディスプレイ列挙に失敗しても
+    /// アプリを継続させ、空のリストにフォールバックする。
+    /// </summary>
+    private List<DisplayInfo> GetDisplaysSafely()
+    {
+        try
+        {
+            return _displayManager.GetDisplays();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("ディスプレイ一覧の取得に失敗しました", ex);
+            ShowStatus($"ディスプレイ情報の取得に失敗しました({ex.GetType().Name})。");
+            return new List<DisplayInfo>();
+        }
+    }
+
     private void LoadDisplays()
     {
         DisplayComboBox.Items.Clear();
-        foreach (var display in _displayManager.GetDisplays())
+        foreach (var display in GetDisplaysSafely())
         {
             DisplayComboBox.Items.Add($"{display.Index + 1} {display.DeviceString}");
         }
@@ -250,7 +286,7 @@ public partial class MainWindow : Window
 
         var mode = BorderlessRadioButton.IsChecked == true ? LaunchMode.Borderless : LaunchMode.Windowed;
 
-        var displays = _displayManager.GetDisplays();
+        var displays = GetDisplaysSafely();
         var selectedIndex = DisplayComboBox.SelectedIndex;
         DisplayInfo? display = (selectedIndex >= 0 && selectedIndex < displays.Count)
             ? displays[selectedIndex]
@@ -315,7 +351,7 @@ public partial class MainWindow : Window
         _settings.LauncherSettingsOptions.DisplayIndex = selectedIndex;
         SaveSettings();
 
-        var displays = _displayManager.GetDisplays();
+        var displays = GetDisplaysSafely();
         if (selectedIndex >= 0 && selectedIndex < displays.Count)
         {
             _orchestrator?.SetDisplay(displays[selectedIndex]);

@@ -23,7 +23,7 @@
     <!-- MaterialDesignInXamlToolkit (MIT License) -->
     <PackageReference Include="MaterialDesignThemes" Version="5.*" />
     <!-- Velopack (MIT License): インストーラー・自動アップデート。vpk CLIと同じバージョンに固定する。 -->
-    <PackageReference Include="Velopack" Version="1.2.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <!--

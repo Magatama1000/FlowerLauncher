@@ -30,8 +30,10 @@ dotnet build
 (バージョンが食い違うと互換性の警告が出る)。`dnx`コマンドでバージョンを指定して都度実行すれば、
 グローバルインストールしたCLIのバージョンを個別に管理する必要がなくなる。
 
+Velopack を更新するときは、両方の `.csproj` とリリースワークフローの `VPK_VERSION`、以下のコマンド例を同じ安定版にそろえます。
+
 ```
-dnx vpk --version 1.2.0 --help
+dnx vpk --version 1.2.161 --help
 ```
 
 フレームワーク依存でビルドし、`vpk pack`でインストーラー・アップデートパッケージ・
@@ -45,13 +47,14 @@ bootstrapping対象に指定しているので、未インストール環境で�
 dotnet publish src/FlowerLauncher/FlowerLauncher.csproj -c Release -r win-x64 --no-self-contained -o publish
 
 # 初回リリースはダウンロード対象がないため省略可
-dnx vpk --version 1.2.0 download github --repoUrl https://github.com/<owner>/<repo>
+dnx vpk --version 1.2.161 download github --repoUrl https://github.com/<owner>/<repo>
 
-dnx vpk --version 1.2.0 pack `
+dnx vpk --version 1.2.161 pack `
   --packId FlowerLauncher `
   --packVersion <バージョン番号> `
   --packDir publish `
   --mainExe FlowerLauncher.exe `
+  --runtime win-x64 `
   --framework net10.0-x64-desktop
 ```
 

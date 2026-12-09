@@ -14,7 +14,7 @@ permissions:
 # 同じバージョンをCLI(vpk)側でも使う(vpk CLIとVelopackライブラリのバージョン不一致による
 # 互換性警告・問題を避けるため、dnxでこのバージョンを明示的に指定して実行する)
 env:
-  VPK_VERSION: 1.2.0
+  VPK_VERSION: 1.2.161
 
 jobs:
   release:
@@ -58,6 +58,7 @@ jobs:
           --packVersion ${{ steps.version.outputs.version }}
           --packDir publish
           --mainExe FlowerLauncher.exe
+          --runtime win-x64
           --framework net10.0-x64-desktop
           --outputDir Releases
 

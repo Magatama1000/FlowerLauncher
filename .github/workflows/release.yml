@@ -6,13 +6,10 @@ on:
     tags:
       - 'v*.*.*'
 
-# vpk upload github がGITHUB_TOKENでリリースを作成・アップロードできるようにする
 permissions:
   contents: write
 
-# FlowerLauncher.Core.csproj / FlowerLauncher.csproj で参照しているVelopackパッケージと
-# 同じバージョンをCLI(vpk)側でも使う(vpk CLIとVelopackライブラリのバージョン不一致による
-# 互換性警告・問題を避けるため、dnxでこのバージョンを明示的に指定して実行する)
+# 両方の .csproj が参照する Velopack と同じバージョンに固定する。
 env:
   VPK_VERSION: 1.2.161
 
@@ -27,47 +24,47 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Extract version from tag
-        id: version
+      - name: Build packages for x64 and x86
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          $version = $tag.TrimStart('v')
-          echo "version=$version" >> $env:GITHUB_OUTPUT
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $repoUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
 
-      - name: Publish (framework-dependent)
-        run: >
-          dotnet publish src/FlowerLauncher/FlowerLauncher.csproj
-          -c Release -r win-x64 --no-self-contained
-          -o publish
+          foreach ($channel in 'win', 'win-x86') {
+            $arch = if ($channel -eq 'win') { 'x64' } else { 'x86' }
+            $publishDir = "publish/$arch"
+            $releaseDir = "Releases/$arch"
 
-      # デルタ(差分)パッケージを生成するため、pack前に直前の最新リリースをダウンロードしておく。
-      # 初回リリース時はダウンロード対象がなく失敗するため continue-on-error で許容する。
-      - name: Download previous release (for delta packages)
-        continue-on-error: true
-        run: >
-          dnx vpk --version ${{ env.VPK_VERSION }} download github
-          --repoUrl ${{ github.server_url }}/${{ github.repository }}
-          --token ${{ secrets.GITHUB_TOKEN }}
-          --outputDir Releases
+            dotnet publish src/FlowerLauncher/FlowerLauncher.csproj -c Release -r "win-$arch" --no-self-contained -o $publishDir
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Pack with Velopack
-        run: >
-          dnx vpk --version ${{ env.VPK_VERSION }} pack
-          --packId FlowerLauncher
-          --packVersion ${{ steps.version.outputs.version }}
-          --packDir publish
-          --mainExe FlowerLauncher.exe
-          --runtime win-x64
-          --framework net10.0-x64-desktop
-          --outputDir Releases
+            # 初回など、同じチャネルに前のリリースがない場合はフルパッケージを作る。
+            dnx vpk --version $env:VPK_VERSION --yes download github --repoUrl $repoUrl --token $env:GH_TOKEN --channel $channel --outputDir $releaseDir
+            if ($LASTEXITCODE -ne 0) {
+              Write-Warning "Could not download a previous package for $channel. Building a full package."
+            }
 
-      - name: Upload to GitHub Releases
-        run: >
-          dnx vpk --version ${{ env.VPK_VERSION }} upload github
-          --repoUrl ${{ github.server_url }}/${{ github.repository }}
-          --token ${{ secrets.GITHUB_TOKEN }}
-          --outputDir Releases
-          --publish
-          --releaseName "FlowerLauncher ${{ steps.version.outputs.version }}"
-          --tag ${{ github.ref_name }}
+            dnx vpk --version $env:VPK_VERSION --yes pack --packId FlowerLauncher --packVersion $version --packDir $publishDir --mainExe FlowerLauncher.exe --runtime "win-$arch" --framework "net10.0-$arch-desktop" --channel $channel --outputDir $releaseDir
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Upload and publish both architectures
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $releaseName = "FlowerLauncher $($tag.Substring(1))"
+          $repoUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
+
+          # 同じ下書きに両チャネルの成果物を追加してから公開する。
+          foreach ($channel in 'win', 'win-x86') {
+            $arch = if ($channel -eq 'win') { 'x64' } else { 'x86' }
+            dnx vpk --version $env:VPK_VERSION --yes upload github --repoUrl $repoUrl --token $env:GH_TOKEN --outputDir "Releases/$arch" --channel $channel --merge --releaseName $releaseName --tag $tag
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+          gh release edit $tag --draft=false --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

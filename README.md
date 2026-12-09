@@ -12,6 +12,15 @@
 - 引き伸ばしなしの中央配置+黒枠でのボーダーレス表示
 - 起動後もウィンドウ/ボーダーレスをその場で切り替え可能
 
+## 配布版の選び方
+
+GitHub Releases から Windows の種類に合うインストーラーまたはポータブル ZIP を選びます。
+
+- 64 ビット版 Windows 10／11 は標準の `FlowerLauncher-win-Setup.exe` または `FlowerLauncher-win-Portable.zip`。
+- 32 ビット版 Windows 10 は `FlowerLauncher-win-x86-Setup.exe` または `FlowerLauncher-win-x86-Portable.zip`。
+
+ポータブル版には、選んだアーキテクチャの .NET 10 Desktop Runtime を事前にインストールしてください。
+
 ## 開発環境
 
 - .NET 10 (WPF)
@@ -62,7 +71,9 @@ dnx vpk --version 1.2.161 pack `
 GitHub Releasesへのアップロードには `vpk upload github` が利用できる(`--token`にPATが必要)。
 
 `v1.2.3`のようなタグをpushすると、`.github/workflows/release.yml`が上記一連の処理を
-自動実行し、GitHub Releasesへ公開する。
+両アーキテクチャで実行し、同じ GitHub Release に公開する。
+x86 版を手元で作るときは、発行 RID と `--runtime` を `win-x86`、`--framework` を `net10.0-x86-desktop` にする。
+`download` と `pack` の両方に `--channel win-x86` を付け、発行物とパッケージの出力先を x64 と分ける。
 
 ## 設定ファイルの保存先
 

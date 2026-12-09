@@ -25,7 +25,7 @@ public sealed class BorderlessController : IDisposable
     private readonly UiScheduler _scheduler;
 
     private nint _targetHwnd;
-    private nint _originalStyle;
+    private int _originalStyle;
     private bool _originalTopMost;
     private Rectangle _originalWindowRect;
     private bool _isApplied;
@@ -221,9 +221,9 @@ public sealed class BorderlessController : IDisposable
     private static bool IsTopMost(nint hwnd) =>
         (GetWindowStyle(hwnd, Constants.GWL_EXSTYLE) & Constants.WS_EX_TOPMOST) != 0;
 
-    private static nint GetWindowStyle(nint hwnd, int index)
+    private static int GetWindowStyle(nint hwnd, int index)
     {
-        var style = User32.GetWindowLongPtr(hwnd, index);
+        var style = User32.GetWindowLong(hwnd, index);
         var error = Marshal.GetLastPInvokeError();
         if (style == 0 && error != 0)
         {
@@ -232,9 +232,9 @@ public sealed class BorderlessController : IDisposable
         return style;
     }
 
-    private static void SetWindowStyle(nint hwnd, nint style)
+    private static void SetWindowStyle(nint hwnd, int style)
     {
-        var previousStyle = User32.SetWindowLongPtr(hwnd, Constants.GWL_STYLE, style);
+        var previousStyle = User32.SetWindowLong(hwnd, Constants.GWL_STYLE, style);
         var error = Marshal.GetLastPInvokeError();
         if (previousStyle == 0 && error != 0)
         {

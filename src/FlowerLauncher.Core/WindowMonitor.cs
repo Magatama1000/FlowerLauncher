@@ -96,9 +96,9 @@ public sealed class WindowMonitor : IDisposable
             }
         }
 
-        var style = (int)User32.GetWindowLongPtr(_windowHandle, Constants.GWL_STYLE);
+        var style = User32.GetWindowLong(_windowHandle, Constants.GWL_STYLE);
 
-        // ウィンドウが破棄されている場合、GetWindowLongPtr は 0 を返すことが多い。
+        // ウィンドウが破棄されている場合、GetWindowLong は 0 を返すことが多い。
         // IsWindowVisible でも消失を確認する。
         if (style == 0 && !User32.IsWindowVisible(_windowHandle))
         {

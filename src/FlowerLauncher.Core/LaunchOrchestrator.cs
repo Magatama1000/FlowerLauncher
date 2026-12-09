@@ -284,7 +284,7 @@ public sealed class LaunchOrchestrator : IDisposable
             {
                 await Task.Delay(TransitionDelay, token);
 
-                // SetWindowLongPtr/SetWindowPos等は対象ウィンドウへ同期的にメッセージを
+                // SetWindowLong/SetWindowPos等は対象ウィンドウへ同期的にメッセージを
                 // 送るため、対象が「応答なし」状態のまま呼び出すとUIスレッドがブロック
                 // されてしまう(応答が戻るまで処理全体が停止する)。これを避けるため、
                 // 応答なしの間はUIスレッドを塞がない形でポーリングして待機する。

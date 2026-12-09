@@ -25,3 +25,15 @@ jobs:
 
       - name: Test
         run: dotnet test src/FlowerLauncher.Core.Tests/FlowerLauncher.Core.Tests.csproj --configuration Release --no-build
+
+      - name: Test on x86
+        shell: pwsh
+        run: |
+          $script = Join-Path $env:RUNNER_TEMP 'dotnet-install.ps1'
+          $installDir = Join-Path $env:RUNNER_TEMP 'dotnet-x86'
+          Invoke-WebRequest -Uri https://dot.net/v1/dotnet-install.ps1 -OutFile $script
+          pwsh -NoProfile -File $script -Channel 10.0 -Architecture x86 -InstallDir $installDir -NoPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          & (Join-Path $installDir 'dotnet.exe') test src/FlowerLauncher.Core.Tests/FlowerLauncher.Core.Tests.csproj --configuration Release --arch x86
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

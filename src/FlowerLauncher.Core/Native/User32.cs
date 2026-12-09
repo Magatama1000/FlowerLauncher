@@ -18,11 +18,12 @@ internal static partial class User32
     [LibraryImport("user32.dll")]
     public static partial int GetWindowThreadProcessId(nint hWnd, out int lpdwProcessId);
 
-    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
-    public static partial nint GetWindowLongPtr(nint hWnd, int nIndex);
+    // GWL_STYLE と GWL_EXSTYLE は x86/x64 ともに 32 ビット値。
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
+    public static partial int GetWindowLong(nint hWnd, int nIndex);
 
-    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
-    public static partial nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong);
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
+    public static partial int SetWindowLong(nint hWnd, int nIndex, int dwNewLong);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

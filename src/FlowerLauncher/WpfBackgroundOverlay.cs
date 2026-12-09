@@ -44,9 +44,9 @@ public sealed class WpfBackgroundOverlay : IBackgroundOverlay
     {
         _handle = new WindowInteropHelper(_window).Handle;
 
-        var exStyle = User32.GetWindowLongPtr(_handle, Constants.GWL_EXSTYLE);
+        var exStyle = User32.GetWindowLong(_handle, Constants.GWL_EXSTYLE);
         exStyle |= Constants.WS_EX_NOACTIVATE | Constants.WS_EX_TOOLWINDOW;
-        User32.SetWindowLongPtr(_handle, Constants.GWL_EXSTYLE, exStyle);
+        User32.SetWindowLong(_handle, Constants.GWL_EXSTYLE, exStyle);
     }
 
     public void Show() => _window.Show();

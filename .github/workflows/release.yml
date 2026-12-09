@@ -1,6 +1,6 @@
 name: release
 
-# vX.Y.Z 形式のタグをpushするとリリースパッケージを作成し、GitHub Releasesへアップロードする
+# vX.Y.Z 形式のタグをpushするとリリースパッケージを作成し、GitHub Releases の下書きに添付する
 on:
   push:
     tags:
@@ -50,7 +50,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Upload and publish both architectures
+      - name: Upload both architectures to draft release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -59,12 +59,9 @@ jobs:
           $releaseName = "FlowerLauncher $($tag.Substring(1))"
           $repoUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
 
-          # 同じ下書きに両チャネルの成果物を追加してから公開する。
+          # 同じ下書きに両チャネルの成果物を追加する。公開は GitHub Releases で手動実行する。
           foreach ($channel in 'win', 'win-x86') {
             $arch = if ($channel -eq 'win') { 'x64' } else { 'x86' }
             dnx vpk --version $env:VPK_VERSION --yes upload github --repoUrl $repoUrl --token $env:GH_TOKEN --outputDir "Releases/$arch" --channel $channel --merge --releaseName $releaseName --tag $tag
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-
-          gh release edit $tag --draft=false --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -71,7 +71,9 @@ dnx vpk --version 1.2.161 pack `
 GitHub Releasesへのアップロードには `vpk upload github` が利用できる(`--token`にPATが必要)。
 
 `v1.2.3`のようなタグをpushすると、`.github/workflows/release.yml`が上記一連の処理を
-両アーキテクチャで実行し、同じ GitHub Release に公開する。
+両アーキテクチャで実行し、成果物を同じ GitHub Release の下書きに添付する。
+GitHub Releases で成果物とリリースノートを確認したら、手動で公開する。
+
 x86 版を手元で作るときは、発行 RID と `--runtime` を `win-x86`、`--framework` を `net10.0-x86-desktop` にする。
 `download` と `pack` の両方に `--channel win-x86` を付け、発行物とパッケージの出力先を x64 と分ける。
 
